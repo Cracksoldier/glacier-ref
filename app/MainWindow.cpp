@@ -2,6 +2,7 @@
 
 #include "AppServices.h"
 #include "FramelessController.h"
+#include "GroupStyleDialog.h"
 #include "Icons.h"
 #include "DiagnosticLog.h"
 #include "NoteStyleDialog.h"
@@ -170,6 +171,7 @@ MainWindow::MainWindow(AppServices &services, QWidget *parent)
         setFrameless(false);
         m_view->showToast(tr("This system can't move or resize frameless windows, so the window frame is back."), 5000);
     });
+    connect(m_view, &canvas::BoardView::groupTitleActivated, this, &MainWindow::renameGroupById);
     connect(m_view, &canvas::BoardView::escapeUnhandled, this, [this] {
         if (isFrameless())
             setFrameless(false);
@@ -411,6 +413,8 @@ void MainWindow::createActions()
     });
     addAction(board, u"RenameGroup"_s, tr("Re&name Group…"), {key(Qt::Key_F2)});
     on(u"RenameGroup"_s, &MainWindow::renameGroup);
+    addAction(board, u"GroupStyle"_s, tr("Group St&yle…"));
+    on(u"GroupStyle"_s, &MainWindow::editGroupStyle);
     addAction(board, u"ToggleLock"_s, tr("&Lock"), {key(Qt::CTRL | Qt::Key_L)});
     connect(m_actions.value(u"ToggleLock"_s), &QAction::triggered, this, [this] {
         const QList<Id> ids = selection();
@@ -580,6 +584,7 @@ void MainWindow::applyActionIcons()
         {u"Group", Icons16::Action_Group},
         {u"Ungroup", Icons16::Action_Ungroup},
         {u"RenameGroup", Icons16::Action_Rename},
+        {u"GroupStyle", Icons16::Misc_ColorSwatch},
         {u"Arrange", Icons16::Misc_ItemsGrid},
         {u"ArrangeSpacing", Icons16::Action_SpacingHorizontal},
         {u"LocateLink", Icons16::Navigation_Search},
@@ -635,7 +640,7 @@ QMenu *MainWindow::createContextMenu(QWidget *parent)
         for (const QString &id : {u"LocateLink"_s, u"ReloadLink"_s, u"AcceptLinkChange"_s, u"EmbedLink"_s})
             add(id);
         menu->addSeparator();
-        for (const QString &id : {u"Group"_s, u"Ungroup"_s, u"RenameGroup"_s, u"ToggleLock"_s})
+        for (const QString &id : {u"Group"_s, u"Ungroup"_s, u"RenameGroup"_s, u"GroupStyle"_s, u"ToggleLock"_s})
             add(id);
         menu->addSeparator();
         for (const QString &id : {u"BringToFront"_s, u"Raise"_s, u"Lower"_s, u"SendToBack"_s, u"Arrange"_s})
@@ -694,6 +699,7 @@ void MainWindow::updateActionStates()
     set(u"Group"_s, ids.size() >= 2 && groups == 0 && children == 0 && locked == 0);
     set(u"Ungroup"_s, groups > 0 && editable);
     set(u"RenameGroup"_s, (ids.size() == 1 && groups == 1) || !m_scene->activeGroup().isNull());
+    set(u"GroupStyle"_s, (groups > 0 && editable) || !m_scene->activeGroup().isNull());
     set(u"ToggleLock"_s, any && children == 0);
     if (QAction *lock = m_actions.value(u"ToggleLock"_s))
         lock->setText(any && unlocked == 0 ? tr("Un&lock") : tr("&Lock"));
@@ -1736,7 +1742,12 @@ void MainWindow::renameGroup()
 {
     finishModes();
     const QList<Id> ids = selection();
-    Id groupId = ids.size() == 1 && m_document->group(ids.first()) ? ids.first() : m_scene->activeGroup();
+    renameGroupById(ids.size() == 1 && m_document->group(ids.first()) ? ids.first() : m_scene->activeGroup());
+}
+
+void MainWindow::renameGroupById(const Id &groupId)
+{
+    finishModes();
     const GroupData *g = m_document->group(groupId);
     if (!g)
         return;
@@ -1744,6 +1755,30 @@ void MainWindow::renameGroup()
     const QString name = QInputDialog::getText(this, tr("Rename Group"), tr("Name:"), QLineEdit::Normal, g->name, &ok);
     if (ok)
         run(ops::renameGroup(*m_document, groupId, name), tr("Rename Group"));
+}
+
+// Frame color, visibility and title of the selected groups (or of the group
+// being edited), one undo step.
+void MainWindow::editGroupStyle()
+{
+    finishModes();
+    QList<Id> groups;
+    for (const Id &id : selection())
+        if (m_document->group(id))
+            groups.append(id);
+    if (groups.isEmpty() && !m_scene->activeGroup().isNull())
+        groups.append(m_scene->activeGroup());
+    if (groups.isEmpty())
+        return;
+    const GroupData *first = m_document->group(groups.first());
+    GroupStyleDialog dialog(first->frame, first->name, groups.size() == 1, this);
+    dialog.setObjectName(u"groupStyleDialog"_s);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    const QString name = dialog.name();
+    run(ops::setGroupStyle(*m_document, groups, dialog.frame(),
+                           name.isEmpty() ? std::nullopt : std::optional<QString>(name)),
+        tr("Group Style"));
 }
 
 void MainWindow::editNoteStyle()

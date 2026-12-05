@@ -84,6 +84,8 @@ signals:
     void modeChanged();
     // Escape was pressed while no gesture or mode was active.
     void escapeUnhandled();
+    // Double-click on a group's title bar (the window offers Rename Group).
+    void groupTitleActivated(const glacier::Id &groupId);
 
 protected:
     bool event(QEvent *event) override;

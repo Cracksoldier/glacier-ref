@@ -3,6 +3,7 @@
 #include "glacier/canvas/ImageCache.h"
 #include "glacier/core/Limits.h"
 
+#include <QSet>
 #include <QSignalBlocker>
 
 namespace glacier::canvas {
@@ -71,6 +72,15 @@ void BoardScene::applyDelta(const DocumentDelta &delta)
         refreshGroup(id);
     for (const Id &id : delta.updated)
         refreshGroup(id);
+    // 5. Frames of groups whose children changed (moved, cropped, reflowed).
+    QSet<Id> touchedGroups;
+    for (const QList<Id> *ids : {&delta.inserted, &delta.updated})
+        for (const Id &id : *ids)
+            if (const Id g = m_document->groupOf(id); !g.isNull())
+                touchedGroups.insert(g);
+    for (const Id &g : std::as_const(touchedGroups))
+        if (GroupItem *item = groupItem(g))
+            item->refreshGeometry();
 
     if (!m_activeGroup.isNull() && !m_document->group(m_activeGroup))
         leaveGroup();

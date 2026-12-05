@@ -195,6 +195,63 @@ private slots:
         QCOMPARE(m_doc->validate(), QString());
     }
 
+    // Group frames (spec §3): style is one undoable change, locked groups are
+    // skipped, the name only changes for a single group.
+    void groupStyleChangesFrameAndName()
+    {
+        const OpResult grouped = ops::group(*m_doc, {m_ids[0], m_ids[1]}, {});
+        QVERIFY(applyOp(*m_doc, grouped));
+        const Id g = grouped.created.first();
+        QCOMPARE(m_doc->group(g)->frame, GroupFrame{});
+
+        const GroupFrame orange{true, 0xFFE58A3Au, true};
+        const OpResult styled = ops::setGroupStyle(*m_doc, {g}, orange, u"  Skies  "_s);
+        QVERIFY(styled.change);
+        const auto inverse = m_doc->apply(*styled.change);
+        QVERIFY(inverse);
+        QCOMPARE(m_doc->group(g)->frame, orange);
+        QCOMPARE(m_doc->group(g)->name, u"Skies"_s);
+        QVERIFY(m_doc->apply(*inverse)); // undo restores both
+        QCOMPARE(m_doc->group(g)->frame, GroupFrame{});
+        QCOMPARE(m_doc->group(g)->name, u"Group"_s);
+
+        // Colors are stored opaque; empty names are ignored.
+        QVERIFY(applyOp(*m_doc, ops::setGroupStyle(*m_doc, {g}, GroupFrame{true, 0x40112233u, false}, u"  "_s)));
+        QCOMPARE(m_doc->group(g)->frame.color, 0xFF112233u);
+        QCOMPARE(m_doc->group(g)->name, u"Group"_s);
+
+        // Locked groups are skipped and reported.
+        QVERIFY(applyOp(*m_doc, ops::setLocked(*m_doc, {g}, true)));
+        const OpResult locked = ops::setGroupStyle(*m_doc, {g}, orange);
+        QCOMPARE(locked.skippedLocked, 1);
+        QVERIFY(!locked.change || locked.change->isEmpty());
+    }
+
+    // The frame counts for layout: arranged frames don't overlap, alignment
+    // lines up the visible frames; selection handles stay on the pictures.
+    void layoutUsesGroupFrames()
+    {
+        const OpResult grouped = ops::group(*m_doc, {m_ids[0], m_ids[1]}, {});
+        QVERIFY(applyOp(*m_doc, grouped));
+        const Id g = grouped.created.first();
+        const QRectF content = m_doc->worldBounds(g);
+        const QRectF extent = m_doc->extentBounds(g);
+        QVERIFY(extent.contains(content) && extent != content);
+        QCOMPARE(m_doc->boundingRect(), extent.united(m_doc->worldBounds(m_ids[2])));
+
+        QVERIFY(applyOp(*m_doc, ops::arrange(*m_doc, {g, m_ids[2]}, 10)));
+        const QRectF a = m_doc->extentBounds(g), b = m_doc->extentBounds(m_ids[2]);
+        QVERIFY2(!a.intersects(b), "arranged frames overlap");
+
+        QVERIFY(applyOp(*m_doc, ops::transform(*m_doc, {m_ids[2]}, Affine2D::translation(37, 0))));
+        QVERIFY(applyOp(*m_doc, ops::align(*m_doc, {g, m_ids[2]}, Align::Left)));
+        QCOMPARE(m_doc->extentBounds(g).left(), m_doc->extentBounds(m_ids[2]).left());
+
+        // A hidden frame: back to the pictures' bounds.
+        QVERIFY(applyOp(*m_doc, ops::setGroupStyle(*m_doc, {g}, GroupFrame{false, DefaultGroupColor, false})));
+        QCOMPARE(m_doc->extentBounds(g), m_doc->worldBounds(g));
+    }
+
     void groupingRules()
     {
         const OpResult grouped = ops::group(*m_doc, {m_ids[0], m_ids[1]}, {});

@@ -125,15 +125,25 @@ public:
     explicit GroupItem(const GroupData &data);
 
     int type() const override { return Type; }
+    // The frame (spec §3) when visible, otherwise the children's bounds.
     QRectF boundingRect() const override;
+    QPainterPath shape() const override;
+    // The children's bounds (selection handles); the frame is outside.
     QRectF localRect() const override;
-    void paint(QPainter *, const QStyleOptionGraphicsItem *, QWidget *) override {}
+    void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget) override;
 
     void setData(const GroupData &data);
     const GroupData &data() const { return m_data; }
+    // Recomputes the frame after the children changed.
+    void refreshGeometry();
+    bool hasVisibleFrame() const { return !m_frame.outer.isNull(); }
+    // Whether a group-local point is on the title bar.
+    bool isOnTitle(const QPointF &local) const { return !m_frame.title.isNull() && m_frame.title.contains(local); }
 
 private:
     GroupData m_data;
+    QRectF m_content;
+    GroupFrameGeometry m_frame;
 };
 
 QTransform toQTransform(const Affine2D &t);

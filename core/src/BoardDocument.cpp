@@ -608,14 +608,50 @@ QRectF BoardDocument::worldBounds(const Id &id) const
     return {};
 }
 
+QRectF BoardDocument::groupContentLocalBounds(const Id &groupId) const
+{
+    const GroupData *g = group(groupId);
+    if (!g)
+        return {};
+    QRectF bounds;
+    for (const Id &child : g->children) {
+        QRectF b;
+        if (const ImageItemData *i = image(child))
+            b = i->transform.mapRect(i->localBounds());
+        else if (const NoteData *n = note(child))
+            b = n->transform.mapRect(n->localBounds());
+        else
+            continue;
+        bounds = bounds.isNull() ? b : bounds.united(b);
+    }
+    return bounds;
+}
+
+QRectF BoardDocument::extentBounds(const Id &id) const
+{
+    if (const GroupData *g = group(id); g && g->frame.visible) {
+        const GroupFrameGeometry frame = groupFrameGeometry(g->frame, groupContentLocalBounds(id));
+        if (!frame.outer.isNull())
+            return g->transform.mapRect(frame.outer);
+    }
+    return worldBounds(id);
+}
+
 QRectF BoardDocument::boundingRect() const
 {
     QRectF bounds;
-    auto unite = [&bounds](const QRectF &b) { bounds = bounds.isNull() ? b : bounds.united(b); };
+    auto unite = [&bounds](const QRectF &b) {
+        if (!b.isNull())
+            bounds = bounds.isNull() ? b : bounds.united(b);
+    };
     for (const ImageItemData &i : m_images)
-        unite(worldBounds(i.id));
+        if (i.groupId.isNull())
+            unite(worldBounds(i.id));
     for (const NoteData &n : m_notes)
-        unite(worldBounds(n.id));
+        if (n.groupId.isNull())
+            unite(worldBounds(n.id));
+    for (const GroupData &g : m_groups)
+        unite(extentBounds(g.id));
     return bounds;
 }
 

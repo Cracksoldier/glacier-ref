@@ -48,6 +48,10 @@ OpResult resetCrop(const BoardDocument &doc, const QList<Id> &ids);
 OpResult group(const BoardDocument &doc, const QList<Id> &ids, const QString &name);
 OpResult ungroup(const BoardDocument &doc, const QList<Id> &groupIds);
 OpResult renameGroup(const BoardDocument &doc, const Id &groupId, const QString &name);
+// Frame of the given groups (locked ones are skipped). `name` renames the
+// group when exactly one is given and the trimmed name is not empty.
+OpResult setGroupStyle(const BoardDocument &doc, const QList<Id> &groupIds, const GroupFrame &frame,
+                       const std::optional<QString> &name = std::nullopt);
 
 // Lock state applies to top-level entities only (children follow their group).
 OpResult setLocked(const BoardDocument &doc, const QList<Id> &ids, bool locked);

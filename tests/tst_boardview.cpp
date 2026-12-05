@@ -263,6 +263,80 @@ private slots:
         QCOMPARE(m_scene->selectedIds(), QList<Id>{g});
     }
 
+    // Group frames (spec §3): the frame belongs to the group: clicking or
+    // dragging it, a rubber band touching it, double-click to enter, and a
+    // double-click on the title asks for a rename.
+    void groupFrameActsAsTheGroup()
+    {
+        const OpResult grouped = ops::group(*m_doc, {m_ids[0], m_ids[1]}, {});
+        QVERIFY(m_controller->run(grouped, u"Group"_s));
+        const Id g = grouped.created.first();
+        QWidget *vp = m_view->viewport();
+        GroupItem *item = m_scene->groupItem(g);
+        QVERIFY(item && item->hasVisibleFrame());
+        QVERIFY(item->sceneBoundingRect().contains(m_doc->worldBounds(g)));
+        QVERIFY(!m_view->grab().isNull()); // paints
+
+        // (200, 50) lies between the two pictures: only the frame is there.
+        const QPointF between(200, 50);
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, toView(between).toPoint());
+        QCOMPARE(m_scene->selectedIds(), QList<Id>{g});
+
+        const QPointF before = m_doc->worldBounds(m_ids[0]).topLeft();
+        drag(vp, toView(between), toView(between) + QPointF(40, 30));
+        QVERIFY(m_doc->worldBounds(m_ids[0]).topLeft().x() > before.x());
+        QVERIFY(m_controller->undoStack()->canUndo());
+        m_controller->undoStack()->undo();
+        QCOMPARE(m_doc->worldBounds(m_ids[0]).topLeft(), before);
+
+        // A rubber band that touches only the frame selects the group.
+        m_scene->clearSelection();
+        const QRectF frame = m_doc->extentBounds(g);
+        drag(vp, toView(frame.topLeft() - QPointF(40, 40)), toView(frame.topLeft() + QPointF(3, 3)));
+        QCOMPARE(m_scene->selectedIds(), QList<Id>{g});
+
+        // Double-click on the frame enters the group.
+        QTest::mouseDClick(vp, Qt::LeftButton, Qt::NoModifier, toView(between).toPoint());
+        QCOMPARE(m_scene->activeGroup(), g);
+        QTest::keyClick(m_view.get(), Qt::Key_Escape);
+        QVERIFY(m_scene->activeGroup().isNull());
+
+        // Title: double-click asks for a rename instead.
+        QVERIFY(m_controller->run(ops::setGroupStyle(*m_doc, {g}, GroupFrame{true, 0xFFE58A3Au, true}), u"Style"_s));
+        QVERIFY(m_doc->extentBounds(g).top() < frame.top()); // the title bar adds height
+        QSignalSpy title(m_view.get(), &BoardView::groupTitleActivated);
+        const QPointF onTitle(200, m_doc->extentBounds(g).top() + 6);
+        QTest::mouseDClick(vp, Qt::LeftButton, Qt::NoModifier, toView(onTitle).toPoint());
+        QCOMPARE(title.size(), 1);
+        QCOMPARE(title.first().first().value<Id>(), g);
+        QVERIFY(m_scene->activeGroup().isNull());
+        QVERIFY(!m_view->grab().isNull());
+
+        // A hidden frame: the space between the pictures is empty again.
+        QVERIFY(m_controller->run(ops::setGroupStyle(*m_doc, {g}, GroupFrame{false, DefaultGroupColor, false}), u"Style"_s));
+        QVERIFY(!item->hasVisibleFrame());
+        m_scene->clearSelection();
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, toView(between).toPoint());
+        QVERIFY(m_scene->selectedIds().isEmpty());
+    }
+
+    // The frame follows a member moved inside the group.
+    void groupFrameFollowsItsMembers()
+    {
+        const OpResult grouped = ops::group(*m_doc, {m_ids[0], m_ids[1]}, {});
+        QVERIFY(m_controller->run(grouped, u"Group"_s));
+        const Id g = grouped.created.first();
+        QWidget *vp = m_view->viewport();
+        QTest::mouseDClick(vp, Qt::LeftButton, Qt::NoModifier, toView({50, 50}).toPoint());
+        QCOMPARE(m_scene->activeGroup(), g);
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, toView({350, 50}).toPoint());
+        drag(vp, toView({350, 50}), toView({350, 50}) + QPointF(0, 120));
+        const QRectF member = m_doc->worldBounds(m_ids[1]);
+        QVERIFY(member.top() > 50);
+        QVERIFY(m_scene->groupItem(g)->sceneBoundingRect().contains(member));
+        QCOMPARE(m_scene->groupItem(g)->sceneBoundingRect(), m_doc->extentBounds(g));
+    }
+
     void cropDragAndCommit()
     {
         m_scene->selectIds({m_ids[0]});

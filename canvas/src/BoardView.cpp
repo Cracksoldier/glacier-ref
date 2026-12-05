@@ -266,8 +266,14 @@ BoardItem *BoardView::unitAt(QPointF viewportPos) const
 {
     const auto hits = items(viewportPos.toPoint());
     for (QGraphicsItem *hit : hits) {
-        if (hit->type() == GroupItem::Type)
-            continue; // groups are hit through their children
+        if (hit->type() == GroupItem::Type) {
+            // A visible frame (background, border, title) is the group itself;
+            // otherwise groups are hit through their children.
+            auto *group = static_cast<GroupItem *>(hit);
+            if (group->hasVisibleFrame() && group->flags().testFlag(QGraphicsItem::ItemIsSelectable))
+                return group;
+            continue;
+        }
         for (QGraphicsItem *it = hit; it; it = it->parentItem()) {
             auto *board = dynamic_cast<BoardItem *>(it);
             if (board && board->flags().testFlag(QGraphicsItem::ItemIsSelectable))
@@ -510,9 +516,13 @@ void BoardView::mouseDoubleClickEvent(QMouseEvent *event)
         event->accept();
         return;
     }
-    if (hit->type() == GroupItem::Type)
-        enterGroup(hit->entityId());
-    else if (hit->type() == NoteItem::Type)
+    if (hit->type() == GroupItem::Type) {
+        auto *group = static_cast<GroupItem *>(hit);
+        if (group->isOnTitle(group->mapFromScene(mapToScene(event->position().toPoint()))))
+            emit groupTitleActivated(group->entityId()); // rename, like the title of a comment box
+        else
+            enterGroup(hit->entityId());
+    } else if (hit->type() == NoteItem::Type)
         editNote(hit->entityId());
     event->accept();
 }
@@ -879,7 +889,7 @@ void BoardView::drawForeground(QPainter *painter, const QRectF &)
 
     // Active group boundary.
     if (const Id group = m_scene->activeGroup(); !group.isNull()) {
-        const QRectF b = m_scene->document()->worldBounds(group);
+        const QRectF b = m_scene->document()->extentBounds(group);
         painter->setBrush(Qt::NoBrush);
         painter->setPen(QPen(OutlineLight, 1, Qt::DashLine));
         painter->drawPolygon(mapFromScene(b.adjusted(-6 / zoom(), -6 / zoom(), 6 / zoom(), 6 / zoom())));

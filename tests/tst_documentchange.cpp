@@ -114,8 +114,8 @@ private slots:
             break;
         }
         case 5: {
-            GroupData inner{Id::generate(), u"inner"_s, {}, {ids[2]}, 1, false};
-            GroupData outer{Id::generate(), u"outer"_s, {}, {inner.id}, 2, false};
+            GroupData inner{Id::generate(), u"inner"_s, {}, {ids[2]}, 1, false, {}};
+            GroupData outer{Id::generate(), u"outer"_s, {}, {inner.id}, 2, false, {}};
             ImageItemData child = *doc->image(ids[2]);
             child.groupId = inner.id;
             change.update.images.append(child);
@@ -124,7 +124,7 @@ private slots:
             break;
         }
         case 6: {
-            GroupData g{Id::generate(), u"g"_s, {}, {ids[0]}, 1, false}; // child not marked as member
+            GroupData g{Id::generate(), u"g"_s, {}, {ids[0]}, 1, false, {}}; // child not marked as member
             change.insert.groups.append(g);
             break;
         }
@@ -215,7 +215,7 @@ private slots:
     {
         QList<Id> ids;
         auto doc = board(&ids);
-        GroupData g{Id::generate(), u"refs"_s, Affine2D::translation(100, 100), {ids[0], ids[1]}, 10, false};
+        GroupData g{Id::generate(), u"refs"_s, Affine2D::translation(100, 100), {ids[0], ids[1]}, 10, false, {}};
         DocumentChange change;
         change.insert.groups.append(g);
         for (int i : {0, 1}) {

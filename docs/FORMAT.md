@@ -126,6 +126,9 @@ Each item has `id`, `type`, `transform`, `z` (number), `locked` (boolean) and, f
 | `children` | array of IDs, non-empty | member items in stacking order, back to front |
 | `z` | number | stacking position of the whole group among top-level entities |
 | `locked` | boolean | a locked group protects its members |
+| `frame` | object, optional | the visible frame: `visible` (boolean), `color` (colour; drawn opaque), `title` (boolean: show the name in a title bar). Missing in files written before frames existed; readers then use `{"visible": true, "color": "#FF5FA8D3", "title": false}`. If present, all three members are required. |
+
+The frame's geometry is not stored: it surrounds the members' bounds in group-local coordinates with a padding of `max(8, 0.02·s)` and, with a title, a title bar of height `max(24, 0.045·s)` on top, where `s` is the longer side of those bounds. It is drawn in the group's frame, so it follows the group transform. The `frame` member was added within schema 1; older readers ignore it.
 
 Groups are flat: members are image or note items, never groups. Every item listed in a group's `children` has that group's ID in its `group` member and vice versa, and an item belongs to at most one group.
 

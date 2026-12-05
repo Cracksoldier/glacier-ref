@@ -1,6 +1,7 @@
 #pragma once
 
 #include "glacier/core/Affine2D.h"
+#include "glacier/core/GroupFrame.h"
 #include "glacier/core/Id.h"
 #include "glacier/core/Limits.h"
 
@@ -94,6 +95,7 @@ struct GroupData
     QList<Id> children;
     double z = 0.0;
     bool locked = false;
+    GroupFrame frame; // colored border, background, optional title
 
     friend bool operator==(const GroupData &, const GroupData &) = default;
 };
@@ -247,7 +249,13 @@ public:
     // group transform), and the axis-aligned board bounds of what is visible.
     Affine2D worldTransform(const Id &id) const;
     QRectF worldBounds(const Id &id) const;
-    // Union of all visible bounds; null if empty.
+    // Bounds of a group's children in group-local coordinates; null if empty.
+    QRectF groupContentLocalBounds(const Id &groupId) const;
+    // What the entity occupies on the board: worldBounds, plus the frame for
+    // groups with a visible frame. Layout (arrange, align, fit) uses this;
+    // selection handles and transforms use worldBounds.
+    QRectF extentBounds(const Id &id) const;
+    // Union of all extents; null if empty.
     QRectF boundingRect() const;
 
     // Records for the given entity IDs (groups include their children) and the

@@ -4,6 +4,7 @@
 
 #include "AppServices.h"
 #include "FramelessController.h"
+#include "GroupStyleDialog.h"
 #include "HelpDialog.h"
 #include "MainWindow.h"
 #include "PreferencesDialog.h"
@@ -27,6 +28,8 @@
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QInputDialog>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
 #include <QFile>
@@ -246,6 +249,78 @@ private slots:
         QVERIFY(!window.isWindowModified());
         window.action(u"Redo"_s)->trigger();
         QCOMPARE(window.document()->itemCount(), 3);
+    }
+
+    // Group frames (spec §3): Group Style in the Board and context menus;
+    // the dialog sets color, title and name in one undo step; double-clicking
+    // the title offers Rename.
+    void groupStyleDialogStylesTheGroup()
+    {
+        MainWindow window(*m_services);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(importThree(window));
+        const QList<Id> ids = window.document()->topLevelIdsByZ();
+        window.boardScene()->selectIds({ids[0], ids[1]});
+        window.action(u"Group"_s)->trigger();
+        const QList<Id> selected = window.boardScene()->selectedIds();
+        QCOMPARE(selected.size(), 1);
+        const Id g = selected.first();
+        QVERIFY(window.document()->group(g));
+        QCOMPARE(window.document()->group(g)->frame, GroupFrame{}); // framed by default
+
+        QVERIFY(window.action(u"GroupStyle"_s)->isEnabled());
+        QVERIFY(!window.action(u"GroupStyle"_s)->icon().isNull());
+        std::unique_ptr<QMenu> context(window.createContextMenu(nullptr));
+        QVERIFY(context->actions().contains(window.action(u"GroupStyle"_s)));
+
+        const int undoBefore = window.controller()->undoStack()->count();
+        auto *timer = new QTimer;
+        timer->setInterval(20);
+        connect(timer, &QTimer::timeout, timer, [timer] {
+            const auto widgets = QApplication::topLevelWidgets();
+            for (QWidget *w : widgets) {
+                auto *dialog = qobject_cast<GroupStyleDialog *>(w);
+                if (!dialog || !dialog->isVisible())
+                    continue;
+                timer->stop();
+                timer->deleteLater();
+                QVERIFY(dialog->findChild<QCheckBox *>(u"showFrame"_s)->isChecked());
+                dialog->findChild<QToolButton *>(u"swatch4"_s)->click(); // orange
+                dialog->findChild<QCheckBox *>(u"showTitle"_s)->setChecked(true);
+                auto *name = dialog->findChild<QLineEdit *>(u"titleText"_s);
+                QVERIFY(name->isEnabled());
+                name->setText(u"Skies ✓"_s);
+                dialog->accept();
+                return;
+            }
+        });
+        timer->start();
+        window.action(u"GroupStyle"_s)->trigger();
+        const GroupData *group = window.document()->group(g);
+        QCOMPARE(group->frame, (GroupFrame{true, GroupStyleDialog::presets().at(4), true}));
+        QCOMPARE(group->name, u"Skies ✓"_s);
+        QCOMPARE(window.controller()->undoStack()->count(), undoBefore + 1); // one step
+        window.action(u"Undo"_s)->trigger();
+        QCOMPARE(window.document()->group(g)->frame, GroupFrame{});
+        QCOMPARE(window.document()->group(g)->name, u"Group"_s);
+        window.action(u"Redo"_s)->trigger();
+
+        // Double-clicking the title bar opens Rename Group for that group.
+        bool renameShown = false;
+        auto *closer = new QTimer;
+        closer->setInterval(20);
+        connect(closer, &QTimer::timeout, closer, [closer, &renameShown] {
+            if (auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget())) {
+                closer->stop();
+                closer->deleteLater();
+                renameShown = dialog->textValue() == u"Skies ✓"_s;
+                dialog->reject();
+            }
+        });
+        closer->start();
+        emit window.boardView()->groupTitleActivated(g);
+        QVERIFY(renameShown);
     }
 
     void actionStatesFollowSelection()

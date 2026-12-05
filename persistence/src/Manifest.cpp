@@ -338,6 +338,19 @@ void decodeGroup(Decoder &d, const QJsonObject &o, Snapshot &snap)
     }
     for (const QJsonValue &child : children.toArray())
         g.children.append(d.id(child, u"a group member"_s));
+    // Optional (added within schema 1): files without it get the default frame.
+    if (o.contains(u"frame"_s)) {
+        const QJsonValue frame = o.value(u"frame"_s);
+        if (!frame.isObject()) {
+            d.fail(u"a group's \"frame\" must be an object"_s);
+            return;
+        }
+        const QJsonObject f = frame.toObject();
+        const QString whereFrame = u"a group frame"_s;
+        g.frame.visible = d.boolean(f, u"visible"_s, whereFrame);
+        g.frame.color = d.color(f, u"color"_s, whereFrame) | 0xFF000000u;
+        g.frame.showTitle = d.boolean(f, u"title"_s, whereFrame);
+    }
     if (d.ok())
         snap.groups.append(g);
 }
@@ -427,6 +440,9 @@ QByteArray writeManifest(const BoardContent &content, const ManifestWriteOptions
             {u"children"_s, children},
             {u"z"_s, g.z},
             {u"locked"_s, g.locked},
+            {u"frame"_s, QJsonObject{{u"visible"_s, g.frame.visible},
+                                     {u"color"_s, colorString(g.frame.color)},
+                                     {u"title"_s, g.frame.showTitle}}},
         });
     }
 

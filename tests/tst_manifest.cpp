@@ -163,6 +163,35 @@ private slots:
         QCOMPARE(absolute.value(u"path"_s).toString(), u"/home/a/pics/ref one.png"_s);
     }
 
+    // Group frames (added within schema 1): round trip, defaults when the
+    // member is missing (older files), rejection of wrong types.
+    void groupFramesRoundTripAndDefault()
+    {
+        BoardContent board = richBoard(*m_fixture.store);
+        QVERIFY(!board.snapshot.groups.isEmpty());
+        GroupFrame &frame = board.snapshot.groups.first().frame;
+        QCOMPARE(frame, GroupFrame{}); // default: visible, glacier blue, no title
+        QVERIFY(frame.visible);
+        QCOMPARE(frame.color, DefaultGroupColor);
+        QVERIFY(!frame.showTitle);
+        frame = GroupFrame{false, 0xFFE58A3Au, true};
+        const QByteArray json = writeManifest(board, {});
+        const QJsonObject written =
+            toObject(json).value(u"groups"_s).toArray().at(0).toObject().value(u"frame"_s).toObject();
+        QCOMPARE(written.value(u"visible"_s).toBool(true), false);
+        QCOMPARE(written.value(u"color"_s).toString(), u"#FFE58A3A"_s);
+        QCOMPARE(written.value(u"title"_s).toBool(false), true);
+        auto read = readManifest(json, QString(), Limits{}, nullptr);
+        QVERIFY(read);
+        QCOMPARE(read->content.snapshot.groups.first().frame, (GroupFrame{false, 0xFFE58A3Au, true}));
+
+        QJsonObject root = toObject(json);
+        inFirst(u"groups"_s, [](QJsonObject &o) { o.remove(u"frame"_s); })(root);
+        read = readManifest(toJson(root), QString(), Limits{}, nullptr);
+        QVERIFY(read);
+        QCOMPARE(read->content.snapshot.groups.first().frame, GroupFrame{});
+    }
+
     void ignoresUnknownMembers()
     {
         QJsonObject root = toObject(writeManifest(richBoard(*m_fixture.store), {}));
@@ -238,6 +267,15 @@ private slots:
             children.append(o.value(u"id"_s));
             o.insert(u"children"_s, children);
         }) << u"cannot be nested"_s;
+        QTest::newRow("frame not an object") << inFirst(u"groups"_s, [](QJsonObject &o) {
+            o.insert(u"frame"_s, true);
+        }) << u"\"frame\" must be an object"_s;
+        QTest::newRow("frame color") << inFirst(u"groups"_s, [](QJsonObject &o) {
+            o.insert(u"frame"_s, QJsonObject{{u"visible"_s, true}, {u"color"_s, u"blue"_s}, {u"title"_s, false}});
+        }) << u"must be a colour"_s;
+        QTest::newRow("frame title not a boolean") << inFirst(u"groups"_s, [](QJsonObject &o) {
+            o.insert(u"frame"_s, QJsonObject{{u"visible"_s, true}, {u"color"_s, u"#FF5FA8D3"_s}, {u"title"_s, 1}});
+        }) << u"must be true or false"_s;
         QTest::newRow("empty group") << inFirst(u"groups"_s, [](QJsonObject &o) {
             o.insert(u"children"_s, QJsonArray());
         }) << u"at least one member"_s;

@@ -7,7 +7,9 @@
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QPaintDevice>
+#include <QFontMetricsF>
 #include <QPainter>
+#include <QPainterPath>
 #include <QStyleOptionGraphicsItem>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -276,16 +278,86 @@ void NoteEditor::keyPressEvent(QKeyEvent *event)
 GroupItem::GroupItem(const GroupData &data)
     : BoardItem(data.id)
 {
-    setFlag(ItemHasNoContents);
     setData(data);
 }
 
 void GroupItem::setData(const GroupData &data)
 {
-    prepareGeometryChange();
     m_data = data;
     setLocked(data.locked);
     setTransform(toQTransform(data.transform));
+    refreshGeometry();
+    update();
+}
+
+void GroupItem::refreshGeometry()
+{
+    prepareGeometryChange();
+    m_content = localRect();
+    m_frame = groupFrameGeometry(m_data.frame, m_content);
+    setFlag(ItemHasNoContents, m_frame.outer.isNull());
+}
+
+QPainterPath GroupItem::shape() const
+{
+    QPainterPath path;
+    path.addRect(m_frame.outer.isNull() ? m_content : m_frame.outer);
+    return path;
+}
+
+void GroupItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *)
+{
+    if (m_frame.outer.isNull())
+        return;
+    const qreal lod = option->levelOfDetailFromTransform(painter->worldTransform());
+    QColor color = QColor::fromRgba(m_data.frame.color);
+    color.setAlpha(255);
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+
+    // Background, title bar, then the border on top (inside the frame).
+    QColor background = color;
+    background.setAlpha(36);
+    painter->fillRect(m_frame.outer, background);
+    if (!m_frame.title.isNull()) {
+        QColor bar = color;
+        bar.setAlpha(217);
+        painter->fillRect(m_frame.title, bar);
+    }
+    const double border = m_frame.borderWidth;
+    QPen pen(color);
+    if (border * lod < 1.0) {
+        pen.setCosmetic(true); // at least one device pixel when zoomed out
+        pen.setWidthF(1.0);
+    } else {
+        pen.setWidthF(border);
+    }
+    pen.setJoinStyle(Qt::MiterJoin);
+    painter->setPen(pen);
+    painter->setBrush(Qt::NoBrush);
+    const double inset = pen.isCosmetic() ? 0.0 : border / 2.0;
+    painter->drawRect(m_frame.outer.adjusted(inset, inset, -inset, -inset));
+
+    // Title: readable size only; never mirrored when the group is flipped.
+    if (!m_frame.title.isNull() && !m_data.name.isEmpty() && m_frame.titleFontPixelSize * lod >= 5.0) {
+        QFont font = painter->font();
+        font.setPixelSize(std::max(1, int(std::lround(m_frame.titleFontPixelSize))));
+        font.setBold(true);
+        painter->setFont(font);
+        const double luminance = 0.299 * color.red() + 0.587 * color.green() + 0.114 * color.blue();
+        painter->setPen(luminance > 150 ? QColor(0x10, 0x12, 0x14) : QColor(Qt::white));
+        const double margin = m_frame.padding;
+        const QRectF textRect = m_frame.title.adjusted(margin, 0, -margin, 0);
+        if (painter->worldTransform().determinant() < 0) {
+            const QPointF c = textRect.center();
+            painter->translate(c);
+            painter->scale(-1, 1);
+            painter->translate(-c);
+        }
+        const QString text = QFontMetricsF(font).elidedText(m_data.name, Qt::ElideRight, textRect.width());
+        painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, text);
+    }
+    painter->restore();
 }
 
 QRectF GroupItem::localRect() const
@@ -303,7 +375,7 @@ QRectF GroupItem::localRect() const
 
 QRectF GroupItem::boundingRect() const
 {
-    return localRect();
+    return m_frame.outer.isNull() ? m_content : m_frame.outer;
 }
 
 } // namespace glacier::canvas

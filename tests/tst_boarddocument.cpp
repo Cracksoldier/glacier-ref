@@ -1,4 +1,5 @@
 #include "GlacierTestMain.h"
+#include "TestBoards.h"
 
 #include "glacier/core/BoardDocument.h"
 
@@ -95,6 +96,51 @@ private slots:
         QVERIFY(second->newAssetIds.isEmpty());
         QCOMPARE(doc.assetCount(), 1);
         QCOMPARE(doc.item(second->itemIds.first())->assetId, first->newAssetIds.first());
+    }
+
+    // Frame geometry (spec §3): proportional to the content, title on top,
+    // in group-local units, so it follows the group transform.
+    void groupFrameGeometry()
+    {
+        const QRectF small(0, 0, 100, 50);
+        GroupFrameGeometry g = glacier::groupFrameGeometry(GroupFrame{}, small);
+        QCOMPARE(g.padding, 8.0); // minimums for small content
+        QCOMPARE(g.outer, small.adjusted(-8, -8, 8, 8));
+        QVERIFY(g.title.isNull());
+
+        const QRectF large(0, 0, 4000, 1000);
+        g = glacier::groupFrameGeometry(GroupFrame{true, DefaultGroupColor, true}, large);
+        QCOMPARE(g.padding, 80.0); // 2 % of the longer side
+        QCOMPARE(g.title.height(), 180.0); // 4.5 %
+        QCOMPARE(g.outer, large.adjusted(-80, -80 - 180, 80, 80));
+        QCOMPARE(g.title.top(), g.outer.top());
+        QVERIFY(g.titleFontPixelSize > 0);
+
+        QVERIFY(glacier::groupFrameGeometry(GroupFrame{false, DefaultGroupColor, true}, large).outer.isNull());
+        QVERIFY(glacier::groupFrameGeometry(GroupFrame{}, QRectF()).outer.isNull());
+
+        // Extent on the board follows the group transform (scale 2).
+        BoardDocument doc;
+        const QList<Id> ids = doc.addImages({test::fakeImage(1, {0, 0}), test::fakeImage(2, {200, 0})})->itemIds;
+        GroupData group;
+        group.id = Id::generate();
+        group.name = u"g"_s;
+        group.transform = Affine2D::scaling(2, 2);
+        group.children = ids;
+        DocumentChange change;
+        change.insert.groups.append(group);
+        for (const Id &id : ids) {
+            ImageItemData child = *doc.image(id);
+            child.groupId = group.id;
+            child.transform = Affine2D::translation(child.transform.dx / 2, child.transform.dy / 2);
+            change.update.images.append(child);
+        }
+        QVERIFY(doc.apply(change));
+        QCOMPARE(doc.validate(), QString());
+        QCOMPARE(doc.groupContentLocalBounds(group.id), QRectF(0, 0, 200, 100));
+        QCOMPARE(doc.worldBounds(group.id), QRectF(0, 0, 400, 200));
+        QCOMPARE(doc.extentBounds(group.id), QRectF(-16, -16, 432, 232)); // 8 local units of padding, scaled
+        QCOMPARE(doc.boundingRect(), doc.extentBounds(group.id));
     }
 
     void zOrderFollowsInsertion()

@@ -177,6 +177,8 @@ private:
     void paste();
     void selectAll();
     void renameGroup();
+    void renameGroupById(const Id &groupId);
+    void editGroupStyle();
     void editNoteStyle();
     void chooseBackground();
     void chooseArrangeSpacing();

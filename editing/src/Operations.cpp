@@ -109,6 +109,17 @@ QRectF unionBounds(const BoardDocument &doc, const QList<Id> &ids)
     return bounds;
 }
 
+// Like unionBounds, but with group frames: what layout lines up and spaces.
+QRectF extentUnion(const BoardDocument &doc, const QList<Id> &ids)
+{
+    QRectF bounds;
+    for (const Id &id : ids) {
+        const QRectF b = doc.extentBounds(id);
+        bounds = bounds.isNull() ? b : bounds.united(b);
+    }
+    return bounds;
+}
+
 // All selected entities must be top-level, or all children of the same group.
 bool sameParent(const BoardDocument &doc, const QList<Id> &ids, Id *parent)
 {
@@ -164,7 +175,7 @@ void renumberTopLevel(const BoardDocument &doc, const QList<Id> &order, Document
 QList<Id> readingOrder(const BoardDocument &doc, QList<Id> ids)
 {
     std::sort(ids.begin(), ids.end(), [&doc](const Id &a, const Id &b) {
-        const QRectF ra = doc.worldBounds(a), rb = doc.worldBounds(b);
+        const QRectF ra = doc.extentBounds(a), rb = doc.extentBounds(b);
         if (ra.top() != rb.top())
             return ra.top() < rb.top();
         if (ra.left() != rb.left())
@@ -406,6 +417,29 @@ OpResult renameGroup(const BoardDocument &doc, const Id &groupId, const QString 
     return done(std::move(change));
 }
 
+OpResult setGroupStyle(const BoardDocument &doc, const QList<Id> &groupIds, const GroupFrame &frame,
+                       const std::optional<QString> &name)
+{
+    int skipped = 0;
+    QList<Id> groups;
+    for (const Id &id : editableEntities(doc, groupIds, &skipped))
+        if (doc.group(id))
+            groups.append(id);
+    GroupFrame applied = frame;
+    applied.color |= 0xFF000000u; // frames are drawn from an opaque color
+    const QString trimmed = name ? name->trimmed().left(256) : QString();
+    DocumentChange change;
+    for (const Id &id : groups) {
+        GroupData copy = *doc.group(id);
+        copy.frame = applied;
+        if (groups.size() == 1 && !trimmed.isEmpty())
+            copy.name = trimmed;
+        if (!(copy == *doc.group(id)))
+            change.update.groups.append(copy);
+    }
+    return done(std::move(change), skipped);
+}
+
 // ---------------------------------------------------------------------------
 // Locking and stacking
 
@@ -493,10 +527,10 @@ OpResult align(const BoardDocument &doc, const QList<Id> &ids, Align mode)
         return fail(skipped > 0 ? lockedMessage(skipped) : tr("Select at least two items to align."));
     if (!sameParent(doc, all, nullptr))
         return fail(tr("Items inside and outside a group cannot be aligned together."));
-    const QRectF ref = unionBounds(doc, all); // locked items count as reference but stay put
+    const QRectF ref = extentUnion(doc, all); // locked items count as reference but stay put
     DocumentChange change;
     for (const Id &id : targets) {
-        const QRectF b = doc.worldBounds(id);
+        const QRectF b = doc.extentBounds(id);
         QPointF d;
         switch (mode) {
         case Align::Left: d.setX(ref.left() - b.left()); break;
@@ -535,13 +569,13 @@ OpResult arrange(const BoardDocument &doc, const QList<Id> &ids, double spacing)
 
     QList<QSizeF> sizes;
     for (const Id &id : units)
-        sizes.append(doc.worldBounds(id).size());
-    const QRectF before = unionBounds(doc, units);
+        sizes.append(doc.extentBounds(id).size());
+    const QRectF before = extentUnion(doc, units);
     const QList<QPointF> positions = layoutRows(sizes, before.topLeft(), spacing);
 
     DocumentChange change;
     for (qsizetype i = 0; i < units.size(); ++i) {
-        const QPointF d = positions[i] - doc.worldBounds(units[i]).topLeft();
+        const QPointF d = positions[i] - doc.extentBounds(units[i]).topLeft();
         if (d != QPointF())
             setLocalTransform(doc, units[i], movedLocal(doc, units[i], Affine2D::translation(d.x(), d.y())), change);
     }

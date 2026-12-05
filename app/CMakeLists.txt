@@ -6,6 +6,8 @@ add_library(glacier_app STATIC
     DiagnosticLog.cpp
     FramelessController.h
     FramelessController.cpp
+    GroupStyleDialog.h
+    GroupStyleDialog.cpp
     HelpDialog.h
     HelpDialog.cpp
     Icons.h

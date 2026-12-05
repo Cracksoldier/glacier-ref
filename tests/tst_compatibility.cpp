@@ -66,6 +66,10 @@ private slots:
         const BoardContent &c = *loaded.content;
         QCOMPARE(sorted(c), sorted(expected(c, *f.store, {})));
         QCOMPARE(c.metadata.title, u"Référence — 参考 board"_s);
+        // Written before group frames existed: groups get the default frame.
+        QVERIFY(!c.snapshot.groups.isEmpty());
+        for (const GroupData &g : c.snapshot.groups)
+            QCOMPARE(g.frame, GroupFrame{});
         QCOMPARE(c.snapshot.notes.size(), 2);
 
         // Pixels, including the orientation marker.
