@@ -1,0 +1,61 @@
+# Template for the Glacier Ref Arch Linux package (M5.12). The release
+# workflow fills @PKGVER@, @SOURCE@ and @SHA256@ and builds it with makepkg in
+# an archlinux:base-devel container; the AUR package uses the same template
+# with the GitHub tag tarball. Uses Arch's own Qt (6.11 or newer); the Wayland
+# client plugin is part of qt6-base since Qt 6.10.
+# Maintainer: Cracksoldier <Cracksoldier@users.noreply.github.com>
+
+pkgname=glacier-ref
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc='Offline reference board for artists, 3D modelers and designers'
+arch=(x86_64)
+url='https://github.com/Cracksoldier/glacier-ref'
+license=(MIT OFL-1.1 Apache-2.0)
+depends=(
+  gcc-libs
+  glibc
+  hicolor-icon-theme
+  qt6-base
+  qt6-imageformats
+  qt6-svg
+)
+makedepends=(cmake ninja)
+source=("@SOURCE@")
+sha256sums=('@SHA256@')
+
+_srcdir() {
+  # The archive's top-level directory (glacier-ref-<version> or glacier-ref-<tag>).
+  find "$srcdir" -mindepth 1 -maxdepth 1 -type d -name 'glacier-ref-*' | head -n 1
+}
+
+build() {
+  cmake -S "$(_srcdir)" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DGLACIER_BUILD_TOOLS=OFF \
+    -DGLACIER_BUILD_TESTS=ON
+  cmake --build build
+}
+
+check() {
+  export QT_QPA_PLATFORM=offscreen
+  # The locale-dependent test runs need de_AT; skip only those without it.
+  if locale -a 2>/dev/null | grep -qi '^de_AT\.utf-\?8$'; then
+    ctest --test-dir build --output-on-failure --no-tests=error
+  else
+    echo 'de_AT locale not available: skipping the de_AT test entries'
+    ctest --test-dir build --output-on-failure --no-tests=error -E '[.]de_AT$'
+  fi
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  local src
+  src="$(_srcdir)"
+  install -Dm644 "$src/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$src/third_party/qlementine/resources/fonts/inter/OFL.txt" \
+    "$pkgdir/usr/share/licenses/$pkgname/Inter-OFL.txt"
+  install -Dm644 "$src/third_party/qlementine/resources/fonts/roboto-mono/LICENSE-2.0.txt" \
+    "$pkgdir/usr/share/licenses/$pkgname/RobotoMono-Apache-2.0.txt"
+}

@@ -8,6 +8,8 @@ packages Glacier Ref on all three platforms (M5.01). Packaging scripts live in
 | --- | --- | --- | --- |
 | `glacier-ref-<version>-windows-x64.zip` | `packaging/windows/stage.ps1` | `windows-2025`, MSVC, Qt pin | `cmake --install`, `windeployqt` (no translations, no Mesa or D3D compiler), the MSVC runtime copied app-locally, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md` |
 | `glacier-ref-<version>-linux-x86_64.AppImage` | `packaging/linux/build-appimage.sh` | `ubuntu-24.04`, GCC 14, Qt pin | linuxdeploy with its Qt plugin; xcb plus the native Wayland platform plugins and their shell, decoration and graphics plugins; desktop entry and icon |
+| `glacier-ref-<version>-linux-x86_64.deb`, `.rpm` | `packaging/linux/build-native-packages.sh` (from the AppImage's AppDir) | `ubuntu-24.04` (same job as the AppImage) | the deployed tree in `/opt/glacier-ref` (bundled Qt and plugins, `qt.conf`), launcher `/usr/bin/glacier-ref` (ignores `QT_PLUGIN_PATH`), desktop entry, icon, MIME type, AppStream data and notices in `/usr/share`; deb `Depends` from `dpkg-shlibdeps`, rpm `Requires` generated from the ELF files, bundled libraries neither provided nor required |
+| `glacier-ref-<version>-linux-x86_64.pkg.tar.zst` | `packaging/arch/PKGBUILD.in` | `archlinux:base-devel` container | built from source against Arch's Qt; `check()` runs the full test suite; `namcap`; depends on `qt6-base`, `qt6-svg`, `qt6-imageformats` (the Wayland client is part of `qt6-base` since Qt 6.10) |
 | `glacier-ref-<version>-linux-x86_64.flatpak` | `packaging/linux/flatpak/io.github.cracksoldier.GlacierRef.yml` | flatpak-builder action in the KDE 6.11 container | KDE runtime 6.11 (Qt 6.11.3, fetched from Flathub on install); no network permission, `--filesystem=home`; desktop entry, icon, MIME type and AppStream data |
 | `glacier-ref-<version>-macos-arm64.dmg` | `packaging/macos/build-dmg.sh` | `macos-15`, Apple Clang, Qt pin | `Glacier Ref.app` staged with `macdeployqt`, ad-hoc signed, an Applications link, `LICENSE.txt` |
 
@@ -48,6 +50,35 @@ release. A manual run (**Actions ▸ Release ▸ Run workflow**) builds
 `<version>-dev.<commit>` packages as run artifacts only (14 days, GitHub login
 needed to download) and creates no release.
 
+### Native package versions
+
+Package managers order versions differently, so the workflow maps the
+release version (`version` job):
+
+| Release version | deb / rpm | pacman |
+| --- | --- | --- |
+| `0.1.0-test.5` | `0.1.0~test.5` (sorts before `0.1.0`) | `0.1.0test_5` (sorts before `0.1.0`) |
+| `0.1.0` | `0.1.0` | `0.1.0` |
+
+The downloadable files keep the release version in their names
+(`glacier-ref-0.1.0-test.5-linux-x86_64.deb`).
+
+### Native package checks
+
+- **deb/rpm** (`native-smoke`): installed with the distribution's resolver in
+  clean `ubuntu:24.04`, `ubuntu:26.04`, `debian:13`, `fedora:latest` and
+  `opensuse/tumbleweed` containers, which proves the declared dependencies;
+  then `--check-image-formats` (plugin paths must be inside `/opt/glacier-ref`),
+  `--version` and `--platform-info` offscreen; then removal must leave nothing.
+  Before that, the build script fails if any bundled ELF file has an
+  unresolved library (`ldd`), if the rpm lacks automatic requirements, or if
+  it would provide or require the bundled Qt.
+- **Arch**: `makepkg` runs the test suite against Arch's Qt, `namcap` errors
+  fail the job, and the package is installed, smoke-tested and removed.
+
+Unsupported (glibc older than 2.39): Debian 12, Ubuntu 22.04, openSUSE Leap 15.
+Use the Flatpak there.
+
 ## Pins
 
 Packaging tools are pinned to exact releases and verified by SHA-256 in the
@@ -56,6 +87,7 @@ scripts; GitHub Actions are pinned by commit (see [TOOLCHAIN.md](TOOLCHAIN.md)).
 ## Not yet covered (M5)
 
 - Flathub submission (a separate maintainer step, spec §6).
+- AUR publication of `packaging/arch/PKGBUILD.in` with the GitHub tag tarball (maintainer step, needs an AUR account).
 - Windows installer (Inno Setup, M5.03) and the portable marker for the ZIP
   (M5.04): the ZIP currently keeps its data in the user profile.
 - Clean-machine validation on Windows 11, Fedora and macOS (M5.02, M5.05,

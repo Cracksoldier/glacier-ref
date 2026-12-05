@@ -1,0 +1,38 @@
+# Glacier Ref with bundled Qt in /opt/glacier-ref (M5.12). Built by
+# packaging/linux/build-native-packages.sh from an already deployed tree, so
+# nothing is compiled or stripped here. Requires are generated from the ELF
+# files; the bundled libraries are neither provided nor required.
+
+%global debug_package %{nil}
+%global __os_install_post %{nil}
+%global _build_id_links none
+%global __provides_exclude_from ^/opt/glacier-ref/.*$
+%global __requires_exclude ^(@BUNDLED@)
+%define _binary_payload w19.zstdio
+
+Name:           glacier-ref
+Version:        @VERSION@
+Release:        1
+Summary:        Offline reference board for artists, 3D modelers and designers
+License:        MIT AND LGPL-3.0-only AND OFL-1.1 AND Apache-2.0
+URL:            https://github.com/Cracksoldier/glacier-ref
+BuildArch:      x86_64
+AutoReqProv:    yes
+Recommends:     xdg-utils
+
+%description
+Glacier Ref collects and arranges visual references beside creative tools:
+images, notes and groups on an infinite board, saved as portable files. It
+works fully offline. This package bundles Qt 6 under /opt/glacier-ref.
+
+%install
+cp -a @STAGE@/. %{buildroot}/
+
+%files
+/opt/glacier-ref
+/usr/bin/glacier-ref
+/usr/share/applications/io.github.cracksoldier.GlacierRef.desktop
+/usr/share/icons/hicolor/scalable/apps/io.github.cracksoldier.GlacierRef.svg
+/usr/share/metainfo/io.github.cracksoldier.GlacierRef.metainfo.xml
+/usr/share/mime/packages/io.github.cracksoldier.GlacierRef.xml
+/usr/share/doc/glacier-ref

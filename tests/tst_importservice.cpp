@@ -35,6 +35,17 @@ QByteArray distinctPng(int seed, int size = 64)
     return test::encode(image, "png");
 }
 
+// A valid PNG made larger by a standard text chunk (ignored by readers), so
+// each import job takes measurable time (hashing and storing the bytes).
+QByteArray paddedPng(int seed, qsizetype padBytes)
+{
+    QByteArray png = distinctPng(seed);
+    const qsizetype iend = png.lastIndexOf("IEND") - 4; // length field before the type
+    const QByteArray text = QByteArray("Comment") + '\0' + QByteArray(padBytes, char('a' + seed % 26));
+    png.insert(iend, test::pngChunk("tEXt", text));
+    return png;
+}
+
 ImportBatchResult waitForBatch(QSignalSpy &spy)
 {
     if (spy.isEmpty() && !spy.wait(30000))
@@ -127,8 +138,11 @@ private slots:
     {
         QTemporaryDir dir;
         QStringList paths;
+        // Progress reports are throttled (QFutureWatcher, ~25 per second), so
+        // the batch must take clearly longer than that for the cancel to land
+        // in the middle, however fast the build: 1 MiB per image.
         for (int i = 0; i < 120; ++i)
-            paths.append(writeFile(QDir(dir.path()), u"img%1.png"_s.arg(i), distinctPng(1000 + i, 256)));
+            paths.append(writeFile(QDir(dir.path()), u"img%1.png"_s.arg(i), paddedPng(1000 + i, 1 << 20)));
         QThreadPool slowPool;
         slowPool.setMaxThreadCount(1);
         ImportService service(m_store, &slowPool);

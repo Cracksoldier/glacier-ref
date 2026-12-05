@@ -125,6 +125,12 @@ Qt runtime plugins, including Qt Image Formats. The open-source edition of Qt
 is available under the GNU Lesser General Public License v3 (LGPLv3); see
 https://www.qt.io/licensing/open-source-lgpl-obligations.
 
+The Windows ZIP, the macOS DMG, the AppImage and the .deb/.rpm (under
+`/opt/glacier-ref`) bundle these Qt libraries and plugins unmodified; the
+Flatpak takes Qt from the KDE runtime and the Arch package from Arch's
+`qt6-*` packages. Qt's source code: https://download.qt.io/official_releases/qt/
+(the version is printed by **Help ▸ Copy Diagnostics**).
+
 Binary packages (milestone M5) will list the exact Qt modules, plugins, and
 their bundled third-party components (for example libwebp, libtiff, libjpeg,
 libpng, zlib, FreeType, HarfBuzz) based on the staged release files, together

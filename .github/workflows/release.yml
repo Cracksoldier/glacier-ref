@@ -1,8 +1,8 @@
 name: Release
 
-# Builds, tests and packages Glacier Ref for Windows, Linux (AppImage and
-# Flatpak) and macOS
-# (M5.01 groundwork, docs/RELEASING.md).
+# Builds, tests and packages Glacier Ref for Windows, Linux (AppImage,
+# Flatpak, .deb, .rpm, Arch package) and macOS
+# (M5.01 groundwork, M5.12, docs/RELEASING.md).
 # - A version tag (v0.1.0, v0.1.0-test.1, ...) also creates a draft GitHub
 #   release with every package and SHA256SUMS.txt; publish it by hand.
 # - A manual run (Actions > Release > Run workflow) only uploads the packages
@@ -29,6 +29,8 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
+      deb_rpm: ${{ steps.version.outputs.deb_rpm }}
+      arch: ${{ steps.version.outputs.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,18 +56,31 @@ jobs:
           # Pre-1.0 and suffixed versions are test builds.
           prerelease=false
           if [[ "$version" == 0.* || "$version" == *-* ]]; then prerelease=true; fi
-          echo "Package version: $version (prerelease: $prerelease)"
+          # deb/rpm: "~" sorts before the final release (0.1.0~test.5 < 0.1.0).
+          # pacman: no "-"; an alphabetic suffix sorts before the release
+          # (0.1.0test_5 < 0.1.0), dots in it become "_".
+          deb_rpm="${version/-/\~}"
+          if [[ "$version" == *-* ]]; then
+            suffix="${version#*-}"
+            arch="${version%%-*}${suffix//./_}"
+          else
+            arch="$version"
+          fi
+          echo "Package version: $version (prerelease: $prerelease; deb/rpm $deb_rpm, pacman $arch)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "deb_rpm=$deb_rpm" >> "$GITHUB_OUTPUT"
+          echo "arch=$arch" >> "$GITHUB_OUTPUT"
 
   linux:
-    name: Linux AppImage (x86_64)
+    name: Linux AppImage, deb, rpm (x86_64)
     needs: version
     runs-on: ubuntu-24.04
     env:
       CC: gcc-14
       CXX: g++-14
       VERSION: ${{ needs.version.outputs.version }}
+      DEB_RPM_VERSION: ${{ needs.version.outputs.deb_rpm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,7 +98,8 @@ jobs:
             libgl1-mesa-dev libegl1 libxkbcommon-dev libxkbcommon-x11-0 libfontconfig1 libdbus-1-3 \
             libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
             libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcb-sync1 libxcb-xfixes0 libxcb-shm0 \
-            libwayland-client0 libwayland-cursor0 libwayland-egl1
+            libwayland-client0 libwayland-cursor0 libwayland-egl1 \
+            dpkg-dev rpm lintian binutils
           sudo locale-gen de_AT.UTF-8
 
       - name: Install Qt
@@ -106,7 +122,11 @@ jobs:
         run: ctest --preset ci-release
 
       - name: Package
-        run: packaging/linux/build-appimage.sh build/ci-release "$VERSION" dist
+        run: packaging/linux/build-appimage.sh build/ci-release "$VERSION" dist "$RUNNER_TEMP/AppDir"
+
+      # Same deployed tree as the AppImage, installed under /opt/glacier-ref.
+      - name: Package deb and rpm
+        run: packaging/linux/build-native-packages.sh "$RUNNER_TEMP/AppDir" "$VERSION" "$DEB_RPM_VERSION" dist-native
 
       - name: Smoke test without the CI Qt
         run: |
@@ -124,6 +144,158 @@ jobs:
         with:
           name: glacier-ref-linux-x86_64
           path: dist/*.AppImage
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: glacier-ref-linux-deb-rpm
+          path: |
+            dist-native/*.deb
+            dist-native/*.rpm
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  # The .deb and .rpm installed by each distribution's own resolver in a
+  # clean container: proves the declared dependencies, the launcher and the
+  # bundled plugins (spec §4), and a clean removal.
+  native-smoke:
+    name: Install ${{ matrix.package }} on ${{ matrix.image }}
+    needs: [version, linux]
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "ubuntu:24.04", package: deb }
+          - { image: "ubuntu:26.04", package: deb }
+          - { image: "debian:13", package: deb }
+          - { image: "fedora:latest", package: rpm }
+          - { image: "opensuse/tumbleweed", package: rpm }
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: glacier-ref-linux-deb-rpm
+          path: dist
+
+      - name: Install
+        shell: bash
+        run: |
+          file="$PWD/dist/glacier-ref-$VERSION-linux-x86_64.${{ matrix.package }}"
+          case "${{ matrix.image }}" in
+            ubuntu:* | debian:*)
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive apt-get install -y "$file" ;;
+            fedora:*)
+              dnf install -y "$file" ;;
+            opensuse/*)
+              zypper --non-interactive install --allow-unsigned-rpm "$file" ;;
+          esac
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          id=io.github.cracksoldier.GlacierRef
+          for f in /usr/share/applications/$id.desktop /usr/share/mime/packages/$id.xml \
+                   /usr/share/icons/hicolor/scalable/apps/$id.svg /opt/glacier-ref/bin/qt.conf; do
+            test -f "$f" || { echo "::error::missing $f"; exit 1; }
+          done
+          export LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen
+          formats="$(glacier-ref --check-image-formats)"
+          echo "$formats"
+          plugins="$(sed -n 's/^Plugin paths: //p' <<< "$formats")"
+          for path in ${plugins//; / }; do
+            case "$path" in
+              /opt/glacier-ref/*) ;;
+              *) echo "::error::plugin path outside the bundle: $path"; exit 1 ;;
+            esac
+          done
+          QT_PLUGIN_PATH=/usr/lib/qt6/plugins glacier-ref --version   # the launcher ignores it
+          glacier-ref --platform-info
+
+      - name: Remove
+        shell: bash
+        run: |
+          case "${{ matrix.image }}" in
+            ubuntu:* | debian:*) apt-get remove -y glacier-ref ;;
+            fedora:*) dnf remove -y glacier-ref ;;
+            opensuse/*) zypper --non-interactive remove glacier-ref ;;
+          esac
+          test ! -e /opt/glacier-ref && test ! -e /usr/bin/glacier-ref
+
+  # Arch Linux / CachyOS: built from source against Arch's own Qt with the
+  # PKGBUILD (packaging/arch), which runs the test suite in check().
+  arch:
+    name: Arch Linux package (x86_64)
+    needs: version
+    runs-on: ubuntu-24.04
+    container:
+      image: archlinux:base-devel
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      PKGVER: ${{ needs.version.outputs.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed cmake ninja qt6-base qt6-svg qt6-imageformats \
+            hicolor-icon-theme namcap ttf-dejavu
+          sed -i 's/^#\(de_AT.UTF-8\)/\1/' /etc/locale.gen
+          locale-gen
+
+      - name: Build and test with makepkg
+        run: |
+          set -euo pipefail
+          useradd -m builder
+          pkg=/home/builder/pkg
+          mkdir -p "$pkg"
+          src="glacier-ref-$PKGVER"
+          tar --exclude=./.git --transform "s,^\.,$src," -czf "$pkg/$src.tar.gz" .
+          sha="$(sha256sum "$pkg/$src.tar.gz" | cut -d' ' -f1)"
+          sed -e "s|@PKGVER@|$PKGVER|" -e "s|@SOURCE@|$src.tar.gz|" -e "s|@SHA256@|$sha|" \
+            packaging/arch/PKGBUILD.in > "$pkg/PKGBUILD"
+          chown -R builder: "$pkg"
+          su builder -c "cd $pkg && makepkg --noconfirm"
+          mkdir -p dist
+          cp "$pkg"/glacier-ref-"$PKGVER"-1-x86_64.pkg.tar.zst "dist/glacier-ref-$VERSION-linux-x86_64.pkg.tar.zst"
+          cp "$pkg/PKGBUILD" dist/PKGBUILD
+
+      - name: Lint (namcap)
+        run: |
+          namcap dist/PKGBUILD | tee namcap.log
+          namcap "dist/glacier-ref-$VERSION-linux-x86_64.pkg.tar.zst" | tee -a namcap.log
+          if grep -q ' E: ' namcap.log; then echo "::error::namcap reported errors"; exit 1; fi
+
+      - name: Install, smoke test, remove
+        run: |
+          set -euo pipefail
+          pacman -U --noconfirm "dist/glacier-ref-$VERSION-linux-x86_64.pkg.tar.zst"
+          id=io.github.cracksoldier.GlacierRef
+          for f in /usr/share/applications/$id.desktop /usr/share/mime/packages/$id.xml \
+                   /usr/share/icons/hicolor/scalable/apps/$id.svg /usr/share/licenses/glacier-ref/LICENSE; do
+            test -f "$f" || { echo "::error::missing $f"; exit 1; }
+          done
+          export LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen
+          glacier-ref --check-image-formats
+          glacier-ref --version
+          glacier-ref --platform-info
+          pacman -R --noconfirm glacier-ref
+          test ! -e /usr/bin/glacier-ref
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: glacier-ref-linux-arch
+          path: dist/*.pkg.tar.zst
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -331,7 +503,7 @@ jobs:
   release:
     name: Draft release
     if: github.ref_type == 'tag'
-    needs: [version, linux, flatpak, windows, macos]
+    needs: [version, linux, native-smoke, arch, flatpak, windows, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write # create the draft release and upload its assets

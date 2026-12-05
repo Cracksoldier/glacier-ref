@@ -217,6 +217,7 @@ Measure on the specification’s reference workstation under the constrained pro
 - [ ] **M5.09 — Notices:** Include dependency notices, source links, release notes, and the documented licenses/obligations of actual bundled components.
 - [ ] **M5.10 — Distribution checks:** Test clean-machine launch, import codecs, install, upgrade, uninstall, portable relocation, and profile/portable settings separation.
 - [ ] **M5.11 — Maintainer instructions:** Document release reproduction, manual publication, signing credentials if available, and manual application updates.
+- [ ] **M5.12 — Native Linux packages:** Build an Arch package from source against Arch's Qt (PKGBUILD, test suite in `check()`, namcap) and a .deb and .rpm from the AppImage's deployed tree with bundled Qt in `/opt/glacier-ref`; install, smoke-test and remove them in clean containers (Ubuntu 24.04/26.04, Debian 13, Fedora, openSUSE Tumbleweed, Arch). Validate on real CachyOS, Ubuntu, Debian and Fedora installs, including native Wayland. AUR publication is a separate maintainer step.
 
 ### Deliverables
 

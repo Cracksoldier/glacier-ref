@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Builds the Glacier Ref AppImage from a configured and built CMake tree.
 #
-#   packaging/linux/build-appimage.sh <build-dir> <version> <output-dir>
+#   packaging/linux/build-appimage.sh <build-dir> <version> <output-dir> [keep-appdir]
+#
+# With [keep-appdir], the finished AppDir is also copied there; the .deb and
+# .rpm are made from it (build-native-packages.sh), so all three ship the
+# same deployed binaries and plugins.
 #
 # Needs QT_ROOT_DIR (the Qt prefix the tree was built against), curl and
 # sha256sum. Baseline: Ubuntu 24.04 (glibc 2.39), see docs/RELEASING.md.
@@ -16,7 +20,7 @@ PLUGIN_QT_SHA256=15106be885c1c48a021198e7e1e9a48ce9d02a86dd0a1848f00bdbf3c1c9272
 
 die() { echo "build-appimage: $*" >&2; exit 1; }
 
-[ $# -eq 3 ] || die "usage: $0 <build-dir> <version> <output-dir>"
+[ $# -eq 3 ] || [ $# -eq 4 ] || die "usage: $0 <build-dir> <version> <output-dir> [keep-appdir]"
 [ -n "${QT_ROOT_DIR:-}" ] || die "QT_ROOT_DIR is not set"
 build=$(realpath "$1")
 version=$2
@@ -47,7 +51,8 @@ DESTDIR="$appdir" cmake --install "$build" --prefix /usr
 export QMAKE="$QT_ROOT_DIR/bin/qmake"
 mapfile -t wayland < <(cd "$QT_ROOT_DIR/plugins/platforms" && ls libqwayland*.so 2>/dev/null)
 [ ${#wayland[@]} -gt 0 ] || die "no Wayland platform plugin in $QT_ROOT_DIR/plugins/platforms"
-EXTRA_PLATFORM_PLUGINS=$(IFS=';'; echo "${wayland[*]}")
+# offscreen: headless runs (smoke tests, --platform-info on servers).
+EXTRA_PLATFORM_PLUGINS=$(IFS=';'; echo "${wayland[*]};libqoffscreen.so")
 export EXTRA_PLATFORM_PLUGINS
 "${linuxdeploy[@]}" --plugin qt
 
@@ -71,7 +76,7 @@ required=(
     usr/lib/libQt6Svg.so.6
     usr/lib/libQt6WaylandClient.so.6
 )
-for plugin in "${wayland[@]}"; do required+=("usr/plugins/platforms/$plugin"); done
+for plugin in "${wayland[@]}" libqoffscreen.so; do required+=("usr/plugins/platforms/$plugin"); done
 for file in "${required[@]}"; do
     [ -e "$appdir/$file" ] || die "missing from the AppDir: $file"
 done
@@ -79,5 +84,11 @@ done
 name="glacier-ref-$version-linux-x86_64.AppImage"
 (cd "$work" && LDAI_OUTPUT="$name" OUTPUT="$name" "${linuxdeploy[@]}" --output appimage)
 mv "$work/$name" "$out/$name"
+if [ $# -eq 4 ]; then
+    rm -rf "$4"
+    mkdir -p "$(dirname "$4")"
+    cp -a "$appdir" "$4"
+    echo "build-appimage: kept the AppDir in $4"
+fi
 rm -rf "$work"
 echo "build-appimage: wrote $out/$name"

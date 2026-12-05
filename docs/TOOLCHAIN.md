@@ -62,6 +62,19 @@ update. What is pinned is the runtime branch in the manifest and the action
 by commit. If the error appears again right after a Flathub SDK release,
 re-run the job once the image has been rebuilt.
 
+### Native package containers (M5.12)
+
+| Use | Image (by tag) |
+| --- | --- |
+| Arch package build and test | `archlinux:base-devel` |
+| deb install checks | `ubuntu:24.04`, `ubuntu:26.04`, `debian:13` |
+| rpm install checks | `fedora:latest`, `opensuse/tumbleweed` |
+
+By tag on purpose: Arch and Tumbleweed are rolling, and the checks must
+install against what users have now; the release images receive security
+updates under the same tag. The deb and rpm are built on the AppImage
+baseline (`ubuntu-24.04` runner) with Ubuntu's `dpkg-dev` and `rpm`.
+
 ### Packaging tools
 
 Pinned in the packaging scripts and verified by SHA-256 before use (see
