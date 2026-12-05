@@ -1,8 +1,15 @@
 #include "Theme.h"
 
+#include "glacier/core/Diagnostics.h"
+
+#include <oclero/qlementine/style/QlementineStyle.hpp>
+#include <oclero/qlementine/style/Theme.hpp>
+
 #include <QApplication>
+#include <QFontDatabase>
 #include <QStyle>
 #include <QStyleFactory>
+#include <QToolTip>
 
 using namespace Qt::StringLiterals;
 
@@ -57,10 +64,27 @@ QPalette glacierPalette()
     return p;
 }
 
+QString glacierThemePath()
+{
+    return u":/themes/glacier-dark.json"_s;
+}
+
 void apply(SettingsService::Theme theme)
 {
     rememberSystemStyle();
     if (theme == SettingsService::Theme::Glacier) {
+        // Qlementine with the Glacier colors; it sets the palette and makes
+        // its bundled Inter the UI font. Note text does not follow (it uses
+        // the system font, editing::NoteLayout).
+        if (const auto glacier = oclero::qlementine::Theme::fromJsonPath(glacierThemePath())) {
+            auto *style = new oclero::qlementine::QlementineStyle(qApp);
+            style->setTheme(*glacier);
+            style->setAutoIconColor(oclero::qlementine::AutoIconColor::None); // icons are tinted already (Icons.h)
+            QApplication::setStyle(style);
+            return;
+        }
+        qCWarning(lcApp, "Glacier theme %s could not be loaded; using Fusion with the Glacier palette",
+                  qPrintable(glacierThemePath()));
         QApplication::setStyle(QStyleFactory::create(u"Fusion"_s));
         QApplication::setPalette(glacierPalette());
         return;
@@ -68,8 +92,11 @@ void apply(SettingsService::Theme theme)
     QStyle *system = systemStyleName().isEmpty() ? nullptr : QStyleFactory::create(systemStyleName());
     QApplication::setStyle(system ? system : QStyleFactory::create(u"Fusion"_s));
     // An empty palette (nothing resolved) falls back to the platform's own,
-    // e.g. the KDE color scheme.
+    // e.g. the KDE color scheme. Qlementine also changed the font and the
+    // tooltip palette; give both back to the platform.
     QApplication::setPalette(QPalette());
+    QToolTip::setPalette(QPalette());
+    QApplication::setFont(QFontDatabase::systemFont(QFontDatabase::GeneralFont));
 }
 
 } // namespace glacier::theme

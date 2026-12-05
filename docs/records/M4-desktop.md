@@ -15,7 +15,7 @@ Rows marked **all** are repeated in each session type below; the others need onl
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | First start with a fresh profile (`mv ~/.config/GlacierRef ~/.config/GlacierRef.bak` before, back after) | Dark Glacier look, no menu bar, ≡ button top-left, a hint about Tab / ≡ / right-click | | | | |
 | 2 | **all** Press Tab; press Tab again; open a new window (Ctrl+N) | Menu bar shows/hides; new windows follow the last choice | | | | |
-| 3 | Click ≡ with the menu bar hidden | The full menu (File … Help) opens | | | | |
+| 3 | Click ≡ with the menu bar hidden | The full menu (File … Help) opens; menu entries show icons that stay readable when highlighted and when disabled | | | | |
 | 4 | Right-click the canvas with the menu bar hidden | "Show Menu Bar" is the first entry | | | | |
 | 5 | Edit a note and press Tab, N, G | The keys go into the note; nothing else happens | | | | |
 | 6 | F1; Help ▸ Keyboard Shortcuts; type in the filter | Help opens; the table lists all commands; filter works | | | | |
@@ -26,7 +26,7 @@ Rows marked **all** are repeated in each session type below; the others need onl
 
 | # | Step | Expected | A | B | C | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| 9 | Edit ▸ Preferences (Ctrl+,) ▸ Appearance ▸ Theme: System, OK; then back to Glacier dark | The whole UI switches live both ways | | | | |
+| 9 | Edit ▸ Preferences (Ctrl+,) ▸ Appearance ▸ Theme: System, OK; then back to Glacier dark | The whole UI switches live both ways (Glacier dark: Qlementine style, Inter font); menu icons follow the colors; note text on the board does not change | | | | |
 | 10 | Shortcuts: give Crop the shortcut Ctrl+S | Conflict shown, OK disabled; set it back with "Default" | | | | |
 | 11 | Shortcuts: give Grayscale Ctrl+Shift+Y, OK; try it in two open windows; restart the app | Works everywhere and after restart; "Restore All Defaults" undoes it | | | | |
 | 12 | General: image cache 1024 MiB, recovery 30 s, OK; Help ▸ Copy Diagnostics | The new values are listed | | | | |

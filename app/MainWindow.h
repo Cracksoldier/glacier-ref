@@ -131,6 +131,7 @@ protected:
 private:
     QAction *addAction(QMenu *menu, const QString &id, const QString &text, const QList<QKeySequence> &shortcuts = {});
     void createActions();
+    void applyActionIcons();
     void updateActionStates();
     void updateTitle();
     bool run(const editing::OpResult &result, const QString &text);

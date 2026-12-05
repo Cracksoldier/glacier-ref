@@ -26,6 +26,7 @@ mkdir -p "$stage"
 cp -R "$build/app/glacier-ref.app" "$app"
 
 "$QT_ROOT_DIR/bin/macdeployqt" "$app" -always-overwrite
+cp "$root/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/" # before signing: it seals the bundle
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 
@@ -49,6 +50,7 @@ dmgroot=$(mktemp -d)
 cp -R "$app" "$dmgroot/"
 ln -s /Applications "$dmgroot/Applications"
 cp "$root/LICENSE" "$dmgroot/LICENSE.txt"
+cp "$root/THIRD_PARTY_NOTICES.md" "$dmgroot/"
 name="glacier-ref-$version-macos-arm64.dmg"
 rm -f "$out/$name"
 # hdiutil occasionally reports "Resource busy" on CI runners; retry.

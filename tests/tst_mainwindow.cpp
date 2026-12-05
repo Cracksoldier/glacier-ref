@@ -16,6 +16,7 @@
 #include "glacier/core/BoardDocument.h"
 #include "glacier/editing/ClipboardFragment.h"
 #include "glacier/editing/CommandController.h"
+#include "glacier/editing/NoteLayout.h"
 #include "glacier/editing/Operations.h"
 #include "glacier/io/MimeRouter.h"
 #include "glacier/persistence/BoardSerializer.h"
@@ -26,8 +27,10 @@
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDir>
 #include <QFile>
+#include <QFontDatabase>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -129,6 +132,24 @@ private slots:
         qRegisterMetaType<io::ImportBatchResult>();
         m_services = AppServices::create({m_root.path(), {}, {}});
         QVERIFY(m_services);
+        // The whole suite runs in the default appearance: Qlementine with the
+        // Glacier dark theme.
+        theme::rememberSystemStyle();
+        theme::apply(SettingsService::Theme::Glacier);
+        QVERIFY(isQlementine());
+    }
+
+    static bool isQlementine() { return QApplication::style()->objectName() == u"QlementineStyle"_s; }
+
+    // The color of the opaque pixels of an icon (they are all tinted alike).
+    static QColor iconColor(const QIcon &icon, QIcon::Mode mode, qreal scale)
+    {
+        const QImage image = icon.pixmap(QSize(16, 16), scale, mode).toImage();
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x)
+                if (qAlpha(image.pixel(x, y)) == 255)
+                    return QColor::fromRgb(image.pixel(x, y));
+        return {};
     }
 
     void cleanupTestCase()
@@ -833,12 +854,98 @@ private slots:
 
     void themeSwitchesLive()
     {
-        theme::rememberSystemStyle();
+        const QFont noteFont = editing::NoteLayout::font(14);
         theme::apply(SettingsService::Theme::Glacier);
-        QCOMPARE(QApplication::style()->name().toLower(), u"fusion"_s);
+        QVERIFY(isQlementine());
         QCOMPARE(QApplication::palette().color(QPalette::Window), QColor(0x20, 0x23, 0x27));
+        QCOMPARE(QApplication::palette().color(QPalette::Highlight), QColor(0x5f, 0xa8, 0xd3));
+        QCOMPARE(QApplication::font().family(), u"Inter"_s); // Qlementine's bundled UI font
+        QCOMPARE(editing::NoteLayout::font(14).family(), noteFont.family()); // board text does not follow
+
         theme::apply(SettingsService::Theme::System);
+        QVERIFY(!isQlementine());
         QVERIFY(QApplication::palette().color(QPalette::Window) != QColor(0x20, 0x23, 0x27));
+        QCOMPARE(QApplication::font().family(), QFontDatabase::systemFont(QFontDatabase::GeneralFont).family());
+        QCOMPARE(editing::NoteLayout::font(14).family(), noteFont.family());
+
+        theme::apply(SettingsService::Theme::Glacier); // back to the suite's appearance
+        QVERIFY(isQlementine());
+    }
+
+    // Regression for the local Qlementine patch (third_party/qlementine/
+    // PATCHES.md): polishing menus and combo-box popups changes their window
+    // flags, which re-polishes them re-entrantly. ASan caught a use-after-free
+    // here; the asan preset runs this.
+    void qlementinePolishesMenusAndPopupsSafely()
+    {
+        QVERIFY(isQlementine());
+        QWidget host;
+        auto *combo = new QComboBox(&host);
+        combo->addItems({u"Glacier dark"_s, u"System"_s});
+        auto *menu = new QMenu(&host);
+        menu->addAction(u"Entry"_s);
+        host.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&host));
+        combo->showPopup();
+        QTRY_VERIFY(combo->view()->isVisible());
+        combo->hidePopup();
+        menu->popup(host.mapToGlobal(QPoint(10, 10)));
+        QTRY_VERIFY(menu->isVisible());
+        QVERIFY(menu->windowFlags().testFlag(Qt::FramelessWindowHint));
+        QVERIFY(combo->view()->parentWidget()->windowFlags().testFlag(Qt::FramelessWindowHint));
+        menu->hide();
+        // Switching styles unpolishes and polishes them again.
+        theme::apply(SettingsService::Theme::System);
+        theme::apply(SettingsService::Theme::Glacier);
+        menu->popup(host.mapToGlobal(QPoint(10, 10)));
+        QTRY_VERIFY(menu->isVisible());
+        menu->hide();
+    }
+
+    // qlementine-icons in the menus (and so in the context and ≡ menus),
+    // tinted from the palette; none on checkable actions.
+    void menuIconsFollowThePalette()
+    {
+        MainWindow window(*m_services);
+        const QStringList withIcons = {u"Open"_s, u"Save"_s, u"Undo"_s, u"Paste"_s, u"Crop"_s, u"FlipHorizontal"_s,
+                                       u"ZoomIn"_s, u"Preferences"_s, u"Help"_s, u"ShowWindowFrame"_s};
+        for (const QString &id : withIcons) {
+            const QAction *action = window.findChild<QAction *>(u"action"_s + id);
+            QVERIFY2(action && !action->icon().isNull(), qPrintable(id));
+        }
+        for (const QAction *action : window.findChildren<QAction *>()) {
+            if (action->isCheckable())
+                QVERIFY2(action->icon().isNull(), qPrintable(action->objectName()));
+        }
+        QVERIFY(window.findChild<QAction *>(u"actionAboutQt"_s)->icon().isNull());
+
+        const QIcon icon = window.findChild<QAction *>(u"actionUndo"_s)->icon();
+        for (auto t : {SettingsService::Theme::Glacier, SettingsService::Theme::System}) {
+            theme::apply(t);
+            const QPalette palette = QApplication::palette();
+            for (qreal scale : {1.0, 1.5, 2.0}) {
+                QCOMPARE(icon.pixmap(QSize(16, 16), scale).deviceIndependentSize(), QSizeF(16, 16));
+                QCOMPARE(iconColor(icon, QIcon::Normal, scale), palette.color(QPalette::Active, QPalette::WindowText));
+                QCOMPARE(iconColor(icon, QIcon::Active, scale),
+                         palette.color(QPalette::Active, QPalette::HighlightedText));
+            }
+            const QColor disabled = palette.color(QPalette::Disabled, QPalette::WindowText);
+            const QImage image = icon.pixmap(QSize(16, 16), 1.0, QIcon::Disabled).toImage();
+            bool found = false;
+            for (int y = 0; y < 16 && !found; ++y)
+                for (int x = 0; x < 16 && !found; ++x)
+                    if (qAlpha(image.pixel(x, y)) > 0)
+                        found = QColor::fromRgba(image.pixel(x, y)).rgb() == disabled.rgb()
+                                || qAlpha(image.pixel(x, y)) <= disabled.alpha();
+            QVERIFY(found);
+        }
+        theme::apply(SettingsService::Theme::Glacier);
+
+        // The ≡ button: an icon, no text, light on its own dark background.
+        QToolButton *button = window.menuButton();
+        QVERIFY(button->text().isEmpty());
+        QVERIFY(!button->icon().isNull());
+        QCOMPARE(iconColor(button->icon(), QIcon::Normal, 1.0), QColor(0xe6, 0xe6, 0xe6));
     }
 
     void newBoardsUseThePreferredBackground()

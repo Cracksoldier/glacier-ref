@@ -38,6 +38,7 @@ Copy-Item (Join-Path $crt.FullName '*.dll') $stage
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE.txt')
 Copy-Item (Join-Path $root 'THIRD_PARTY_NOTICES.md') $stage
+Copy-Item (Join-Path $root 'third_party\qlementine\resources\fonts\inter\OFL.txt') (Join-Path $stage 'Inter-OFL.txt')
 
 $required = @(
     'glacier-ref.exe', 'Qt6Core.dll', 'Qt6Gui.dll', 'Qt6Widgets.dll', 'Qt6Svg.dll', 'Qt6Concurrent.dll',

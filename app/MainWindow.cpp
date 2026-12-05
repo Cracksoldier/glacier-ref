@@ -2,6 +2,7 @@
 
 #include "AppServices.h"
 #include "FramelessController.h"
+#include "Icons.h"
 #include "DiagnosticLog.h"
 #include "NoteStyleDialog.h"
 #include "PreferencesDialog.h"
@@ -26,6 +27,8 @@
 #include "glacier/persistence/DocumentLock.h"
 #include "glacier/platform/PlatformInfo.h"
 #include "glacier/platform/PlatformWindowService.h"
+
+#include <oclero/qlementine/icons/Icons16.hpp>
 
 #include <QAction>
 #include <QActionGroup>
@@ -138,13 +141,18 @@ MainWindow::MainWindow(AppServices &services, QWidget *parent)
     // The ≡ button: the whole menu while the menu bar is hidden (spec §3).
     m_menuButton = new QToolButton(m_view);
     m_menuButton->setObjectName(u"menuButton"_s);
-    m_menuButton->setText(u"≡"_s);
+    // Always on its own dark translucent background, so a fixed light icon.
+    m_menuButton->setIcon(icons::fixed(
+        QString::fromLatin1(oclero::qlementine::icons::iconPath(oclero::qlementine::icons::Icons16::Navigation_MenuBurger)),
+        QColor(0xe6, 0xe6, 0xe6)));
+    m_menuButton->setIconSize(QSize(16, 16));
+    m_menuButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
     m_menuButton->setToolTip(tr("Menu (Tab shows the menu bar)"));
     m_menuButton->setAutoRaise(true);
     m_menuButton->setFocusPolicy(Qt::NoFocus);
     m_menuButton->setPopupMode(QToolButton::InstantPopup);
-    m_menuButton->setStyleSheet(u"QToolButton { background: rgba(20, 22, 25, 150); color: #e6e6e6; border-radius: 4px;"
-                                " font-size: 16px; padding: 1px 7px; } QToolButton:hover { background: rgba(20, 22, 25, 220); }"
+    m_menuButton->setStyleSheet(u"QToolButton { background: rgba(20, 22, 25, 150); border: none; border-radius: 4px;"
+                                " padding: 4px; } QToolButton:hover { background: rgba(20, 22, 25, 220); }"
                                 " QToolButton::menu-indicator { image: none; }"_s);
     auto *buttonMenu = new QMenu(m_menuButton);
     connect(buttonMenu, &QMenu::aboutToShow, this, [this, buttonMenu] {
@@ -529,6 +537,76 @@ void MainWindow::createActions()
     QAction *aboutQt = addAction(help, u"AboutQt"_s, tr("About &Qt"));
     aboutQt->setMenuRole(QAction::AboutQtRole);
     connect(aboutQt, &QAction::triggered, qApp, &QApplication::aboutQt);
+
+    applyActionIcons();
+}
+
+// Menu icons from qlementine-icons. Only where the meaning is clear, never on
+// checkable actions (their check mark must stay readable). Context menus and
+// the ≡ menu reuse these actions, so they show the same icons.
+void MainWindow::applyActionIcons()
+{
+    using oclero::qlementine::icons::Icons16;
+    static const std::pair<const char16_t *, Icons16> table[] = {
+        // File
+        {u"NewWindow", Icons16::Document_New},
+        {u"Open", Icons16::Document_Open},
+        {u"Save", Icons16::Action_Save},
+        {u"SaveAs", Icons16::Action_SaveToDisk},
+        {u"BoardTitle", Icons16::Action_Rename},
+        {u"ImportImages", Icons16::File_Picture},
+        {u"ImportAsLink", Icons16::Misc_Link},
+        {u"ImportFolder", Icons16::File_Folder},
+        {u"CloseWindow", Icons16::Action_Close},
+        {u"Quit", Icons16::Action_OnOff},
+        // Edit
+        {u"Undo", Icons16::Action_Undo},
+        {u"Redo", Icons16::Action_Redo},
+        {u"Cut", Icons16::Action_Cut},
+        {u"Copy", Icons16::Action_Copy},
+        {u"CopyImage", Icons16::Action_Screenshot},
+        {u"Paste", Icons16::Action_Paste},
+        {u"Duplicate", Icons16::Action_Duplicate},
+        {u"Delete", Icons16::Action_Trash},
+        {u"SelectAll", Icons16::Action_SelectAll},
+        {u"Preferences", Icons16::Navigation_Settings},
+        // Board
+        {u"NewNote", Icons16::File_Note},
+        {u"NoteStyle", Icons16::Misc_PaintPalette},
+        {u"Crop", Icons16::Action_Crop},
+        {u"ResetCrop", Icons16::Action_Reset},
+        {u"FlipHorizontal", Icons16::Action_FlipHorizontal},
+        {u"FlipVertical", Icons16::Action_FlipVertical},
+        {u"Group", Icons16::Action_Group},
+        {u"Ungroup", Icons16::Action_Ungroup},
+        {u"RenameGroup", Icons16::Action_Rename},
+        {u"Arrange", Icons16::Misc_ItemsGrid},
+        {u"ArrangeSpacing", Icons16::Action_SpacingHorizontal},
+        {u"LocateLink", Icons16::Navigation_Search},
+        {u"ReloadLink", Icons16::Action_Refresh},
+        {u"AcceptLinkChange", Icons16::Shape_CheckTick},
+        {u"EmbedLink", Icons16::Action_Import},
+        {u"Background", Icons16::Misc_PaintBucket},
+        // View
+        {u"FitBoard", Icons16::Action_ZoomFit},
+        {u"FitSelection", Icons16::Action_Focus},
+        {u"ZoomIn", Icons16::Action_ZoomIn},
+        {u"ZoomOut", Icons16::Action_ZoomOut},
+        {u"ZoomReset", Icons16::Action_ZoomOriginal},
+        {u"ShowWindowFrame", Icons16::Navigation_Window},
+        // Help
+        {u"Help", Icons16::Misc_Help},
+        {u"ShortcutReference", Icons16::Hardware_Keyboard},
+        {u"ProjectWebsite", Icons16::Action_ExternalLink},
+        {u"CopyDiagnostics", Icons16::Misc_Debug},
+        {u"About", Icons16::Misc_Info},
+    };
+    for (const auto &[id, icon] : table) {
+        QAction *action = m_actions.value(QString::fromUtf16(id));
+        Q_ASSERT_X(action, "applyActionIcons", "unknown action ID");
+        if (action && !action->isCheckable())
+            action->setIcon(icons::themed(QString::fromLatin1(oclero::qlementine::icons::iconPath(icon))));
+    }
 }
 
 QMenu *MainWindow::createContextMenu(QWidget *parent)
@@ -1958,6 +2036,8 @@ void MainWindow::showHelp(HelpDialog::Page page)
     finishModes();
     const QString about =
         tr("Glacier Ref %1\nAn offline reference board. MIT license.\n\nQt %2 (%3)\n\n"
+           "Includes Qlementine 1.5.2 and qlementine-icons 1.16.1 (MIT), the Inter font (SIL OFL 1.1), "
+           "Roboto Mono (Apache 2.0) and miniz (MIT); see THIRD_PARTY_NOTICES.md.\n\n"
            "Glacier Ref is an independent project and is not affiliated with PureRef.\n"
            "It makes no network connections; the button below opens the project page in your browser.")
             .arg(app_info::version(), QString::fromLatin1(qVersion()), QGuiApplication::platformName());

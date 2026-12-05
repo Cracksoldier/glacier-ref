@@ -8,6 +8,8 @@ add_library(glacier_app STATIC
     FramelessController.cpp
     HelpDialog.h
     HelpDialog.cpp
+    Icons.h
+    Icons.cpp
     MainWindow.h
     MainWindow.cpp
     NoteStyleDialog.h
@@ -24,14 +26,17 @@ add_library(glacier::app ALIAS glacier_app)
 
 glacier_configure_target(glacier_app)
 target_include_directories(glacier_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-# Offline help content (M4.01), in the library so tests see it too.
+# Offline help content (M4.01) and the Glacier theme, in the library so tests see them too.
 qt_add_resources(glacier_app app_help
     PREFIX "/"
     BASE "${PROJECT_SOURCE_DIR}/resources"
-    FILES "${PROJECT_SOURCE_DIR}/resources/help/basics.html")
+    FILES
+        "${PROJECT_SOURCE_DIR}/resources/help/basics.html"
+        "${PROJECT_SOURCE_DIR}/resources/themes/glacier-dark.json")
 target_link_libraries(glacier_app
     PUBLIC glacier::core glacier::io glacier::editing glacier::canvas glacier::persistence Qt6::Widgets Qt6::Concurrent
-    PUBLIC glacier::platform)
+    PUBLIC glacier::platform
+    PRIVATE glacier::qlementine glacier::qlementine_icons)
 
 qt_add_executable(glacier-ref main.cpp)
 glacier_configure_target(glacier-ref)
@@ -72,4 +77,11 @@ if(UNIX AND NOT APPLE)
         DESTINATION ${CMAKE_INSTALL_DATADIR}/mime/packages)
     install(FILES "${PROJECT_SOURCE_DIR}/resources/linux/io.github.cracksoldier.GlacierRef.metainfo.xml"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+    # License texts of the application and everything bundled with it
+    # (AppImage and Flatpak; Windows and macOS packaging copy them too).
+    install(FILES
+        "${PROJECT_SOURCE_DIR}/LICENSE"
+        "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
+        "${PROJECT_SOURCE_DIR}/third_party/qlementine/resources/fonts/inter/OFL.txt"
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/glacier-ref)
 endif()

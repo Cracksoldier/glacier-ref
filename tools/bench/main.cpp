@@ -19,6 +19,7 @@
 
 #include "AppServices.h"
 #include "MainWindow.h"
+#include "Theme.h"
 #include "glacier/canvas/BoardScene.h"
 #include "glacier/canvas/BoardView.h"
 #include <QMouseEvent>
@@ -200,6 +201,9 @@ int main(int argc, char *argv[])
         err << "cannot start: " << error << Qt::endl;
         return 2;
     }
+    // Measure in the default appearance (Qlementine, Glacier dark).
+    theme::rememberSystemStyle();
+    theme::apply(SettingsService::Theme::Glacier);
 
     QJsonObject result;
     {

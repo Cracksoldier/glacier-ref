@@ -1,5 +1,6 @@
 #include "glacier/editing/NoteLayout.h"
 
+#include <QFontDatabase>
 #include <QFontMetricsF>
 #include <QPainter>
 #include <QTextLayout>
@@ -11,7 +12,9 @@ namespace glacier::editing {
 
 QFont NoteLayout::font(double fontSize)
 {
-    QFont f;
+    // The system font, not the application font: the UI font changes with
+    // the theme (Qlementine uses Inter), board text must not.
+    QFont f = QFontDatabase::systemFont(QFontDatabase::GeneralFont);
     f.setPixelSize(std::max(1, int(std::lround(fontSize))));
     return f;
 }
