@@ -26,6 +26,7 @@ mkdir -p "$stage"
 cp -R "$build/app/glacier-ref.app" "$app"
 
 "$QT_ROOT_DIR/bin/macdeployqt" "$app" -always-overwrite
+mkdir -p "$app/Contents/Resources" # macdeployqt adds no qt.conf and there is no .icns yet
 cp "$root/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/" # before signing: it seals the bundle
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
