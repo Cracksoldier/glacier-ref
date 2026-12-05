@@ -12,7 +12,6 @@
 
 #include <QAction>
 #include <QApplication>
-#include <QFontDatabase>
 #include <QMimeData>
 #include <QObject>
 #include <QSignalSpy>
@@ -414,9 +413,12 @@ private slots:
         QVERIFY(label && label->isVisible());
         const QRectF before = label->boundingRect();
         const QFont original = QApplication::font();
-        // The platform's own fixed-width font: exists everywhere (Consolas,
-        // Menlo, DejaVu Sans Mono, ...) and measures differently.
-        QApplication::setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        // Word spacing changes the measured width whatever font the platform
+        // resolves (offscreen test runs may fall back to one font for every
+        // family name, so a family switch proves nothing).
+        QFont spaced = original;
+        spaced.setWordSpacing(10.0);
+        QApplication::setFont(spaced);
         QVERIFY2(qAbs(label->boundingRect().width() - before.width()) > 0.5,
                  "the label was not measured again after the font change");
         QApplication::setFont(original);

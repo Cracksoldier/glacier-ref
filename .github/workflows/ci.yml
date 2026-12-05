@@ -61,6 +61,11 @@ jobs:
         run: cmake --build --preset ${{ matrix.preset }}
       - name: Test (default and de_AT locale)
         run: ctest --preset ${{ matrix.preset }}
+      # Failed tests again, verbosely: their full output and exit code (a test
+      # that dies without output still shows how it ended).
+      - name: Failed tests in detail
+        if: failure()
+        run: ctest --preset ${{ matrix.preset }} --rerun-failed --output-on-failure --extra-verbose
 
   windows:
     name: Windows (MSVC, ${{ matrix.config }})
@@ -134,6 +139,11 @@ jobs:
         run: cmake --build --preset ci-windows-${{ matrix.config }}
       - name: Test (default and de_AT locale)
         run: ctest --preset ci-windows-${{ matrix.config }}
+      # Failed tests again, verbosely: their full output and exit code (a test
+      # that dies without output still shows how it ended).
+      - name: Failed tests in detail
+        if: failure()
+        run: ctest --preset ci-windows-${{ matrix.config }} --rerun-failed --output-on-failure --extra-verbose
 
   macos:
     name: macOS (arm64)
@@ -170,6 +180,11 @@ jobs:
         run: cmake --build --preset ci-release
       - name: Test (default and de_AT locale)
         run: ctest --preset ci-release
+      # Failed tests again, verbosely: their full output and exit code (a test
+      # that dies without output still shows how it ended).
+      - name: Failed tests in detail
+        if: failure()
+        run: ctest --preset ci-release --rerun-failed --output-on-failure --extra-verbose
 
   # The Flatpak's KDE runtime brings its own Qt (6.11), which is also the
   # declared minimum: this job is the CI build and test against it.
