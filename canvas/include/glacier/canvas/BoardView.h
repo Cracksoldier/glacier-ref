@@ -9,6 +9,8 @@
 #include <QKeySequence>
 #include <QList>
 #include <QGraphicsView>
+
+#include <optional>
 #include <QPointF>
 #include <QPointer>
 #include <QTimer>
@@ -86,6 +88,8 @@ signals:
     void escapeUnhandled();
     // Double-click on a group's title bar (the window offers Rename Group).
     void groupTitleActivated(const glacier::Id &groupId);
+    // Double-click on a connection or its label (the window opens its style).
+    void connectorActivated(const glacier::Id &connectorId);
 
 protected:
     bool event(QEvent *event) override;
@@ -105,10 +109,16 @@ protected:
     void drawForeground(QPainter *painter, const QRectF &rect) override;
 
 private:
-    enum class Gesture { None, Pan, RubberBand, PendingMove, Tool };
+    enum class Gesture { None, Pan, RubberBand, PendingMove, Tool, Connect };
     enum class CropDrag { None, Move, Left, Right, Top, Bottom, TopLeft, TopRight, BottomLeft, BottomRight };
 
     BoardItem *unitAt(QPointF viewportPos) const;
+    // The connection under a viewport point (line within 6 px, arrow or label).
+    ConnectorItem *connectorAt(QPointF viewportPos) const;
+    // The connect handle of the single selected group, in viewport coordinates.
+    std::optional<QPointF> connectHandle() const;
+    // The group a viewport point belongs to (its frame or a member), top level.
+    GroupItem *groupAt(QPointF viewportPos) const;
     void panBy(QPointF viewportDelta);
     void updateCursor();
     QRectF rubberBandRect() const;
@@ -123,6 +133,8 @@ private:
     QPointer<BoardScene> m_scene;
     QPointer<editing::CommandController> m_controller;
     Gesture m_gesture = Gesture::None;
+    Id m_connectSource;   // Gesture::Connect
+    QPointF m_connectPos; // viewport
     bool m_spaceHeld = false;
     QPointF m_lastPos;
     QPointF m_pressPos;

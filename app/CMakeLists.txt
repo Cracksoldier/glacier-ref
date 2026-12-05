@@ -2,6 +2,8 @@
 add_library(glacier_app STATIC
     AppServices.h
     AppServices.cpp
+    ConnectionStyleDialog.h
+    ConnectionStyleDialog.cpp
     DiagnosticLog.h
     DiagnosticLog.cpp
     FramelessController.h

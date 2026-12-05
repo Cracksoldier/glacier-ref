@@ -3,6 +3,7 @@
 #include "TestImages.h"
 
 #include "AppServices.h"
+#include "ConnectionStyleDialog.h"
 #include "FramelessController.h"
 #include "GroupStyleDialog.h"
 #include "HelpDialog.h"
@@ -40,6 +41,8 @@
 #include <QStyle>
 #include <QMenuBar>
 #include <QPushButton>
+#include <QPlainTextEdit>
+#include <QRadioButton>
 #include <QScreen>
 #include <QSettings>
 #include <QTableWidget>
@@ -321,6 +324,93 @@ private slots:
         closer->start();
         emit window.boardView()->groupTitleActivated(g);
         QVERIFY(renameShown);
+    }
+
+    // Connections (spec §3): Connect Groups for two groups, the style dialog
+    // (one undo step), Delete, the connection context menu and the notice
+    // when ungrouping removes connections.
+    void connectionsInTheWindow()
+    {
+        MainWindow window(*m_services);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QMimeData mime;
+        mime.setUrls({QUrl::fromLocalFile(writePng(u"c1.png"_s, Qt::red, {80, 60})),
+                      QUrl::fromLocalFile(writePng(u"c2.png"_s, Qt::green, {80, 60})),
+                      QUrl::fromLocalFile(writePng(u"c3.png"_s, Qt::blue, {80, 60})),
+                      QUrl::fromLocalFile(writePng(u"c4.png"_s, Qt::yellow, {80, 60}))});
+        QSignalSpy applied(&window, &MainWindow::importApplied);
+        emit window.boardView()->dropReceived(&mime, QPointF(0, 0));
+        QVERIFY(applied.wait(30000));
+        const QList<Id> ids = window.document()->topLevelIdsByZ();
+        QCOMPARE(ids.size(), 4);
+        window.boardScene()->selectIds({ids[0], ids[1]});
+        window.action(u"Group"_s)->trigger();
+        const Id a = window.boardScene()->selectedIds().first();
+        window.boardScene()->selectIds({ids[2], ids[3]});
+        window.action(u"Group"_s)->trigger();
+        const Id b = window.boardScene()->selectedIds().first();
+
+        window.boardScene()->selectIds({a});
+        QVERIFY(!window.action(u"ConnectGroups"_s)->isEnabled());
+        window.boardScene()->selectIds({a, b});
+        QVERIFY(window.action(u"ConnectGroups"_s)->isEnabled());
+        window.action(u"ConnectGroups"_s)->trigger();
+        QCOMPARE(window.document()->connectors().size(), 1);
+        const Id c = window.boardScene()->selectedConnector();
+        QVERIFY(window.document()->connector(c));
+        QVERIFY(window.action(u"ConnectionStyle"_s)->isEnabled());
+        QVERIFY(window.action(u"ReverseConnection"_s)->isEnabled());
+        QVERIFY(window.action(u"Delete"_s)->isEnabled());
+
+        // The connection's context menu.
+        std::unique_ptr<QMenu> context(window.createContextMenu(nullptr));
+        QVERIFY(context->actions().contains(window.action(u"ConnectionStyle"_s)));
+        QVERIFY(context->actions().contains(window.action(u"Delete"_s)));
+
+        // Style dialog: arrows, color and label in one undo step.
+        const int undoBefore = window.controller()->undoStack()->count();
+        auto *timer = new QTimer;
+        timer->setInterval(20);
+        connect(timer, &QTimer::timeout, timer, [timer] {
+            for (QWidget *w : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<ConnectionStyleDialog *>(w);
+                if (!dialog || !dialog->isVisible())
+                    continue;
+                timer->stop();
+                timer->deleteLater();
+                dialog->findChild<QRadioButton *>(u"arrowsBoth"_s)->setChecked(true);
+                dialog->findChild<QToolButton *>(u"swatch2"_s)->click(); // teal
+                dialog->findChild<QPlainTextEdit *>(u"connectionLabel"_s)->setPlainText(u"variant of ✓"_s);
+                dialog->accept();
+                return;
+            }
+        });
+        timer->start();
+        window.action(u"ConnectionStyle"_s)->trigger();
+        const ConnectorData *styled = window.document()->connector(c);
+        QCOMPARE(styled->arrows, ConnectorArrows::Both);
+        QCOMPARE(styled->color, ConnectionStyleDialog::presets().at(2));
+        QCOMPARE(styled->label, u"variant of ✓"_s);
+        QCOMPARE(window.controller()->undoStack()->count(), undoBefore + 1);
+
+        window.action(u"ReverseConnection"_s)->trigger();
+        QCOMPARE(window.document()->connector(c)->from, b);
+
+        // Delete removes only the connection; undo brings it back.
+        window.action(u"Delete"_s)->trigger();
+        QVERIFY(!window.document()->connector(c));
+        QVERIFY(window.document()->group(a) && window.document()->group(b));
+        window.action(u"Undo"_s)->trigger();
+        QVERIFY(window.document()->connector(c));
+
+        // Ungroup removes the connection and says so.
+        window.boardScene()->selectIds({a});
+        window.action(u"Ungroup"_s)->trigger();
+        QVERIFY(!window.document()->connector(c));
+        QVERIFY(window.boardView()->toastText().contains(u"connection"_s));
+        window.action(u"Undo"_s)->trigger();
+        QVERIFY(window.document()->connector(c));
     }
 
     void actionStatesFollowSelection()

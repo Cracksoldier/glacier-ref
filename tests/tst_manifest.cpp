@@ -192,6 +192,55 @@ private slots:
         QCOMPARE(read->content.snapshot.groups.first().frame, GroupFrame{});
     }
 
+    // Connections (within schema 1): round trip, none when missing.
+    void connectorsRoundTrip()
+    {
+        BoardContent board = richBoard(*m_fixture.store);
+        QVERIFY(board.snapshot.connectors.isEmpty());
+        // A second group so there is something to connect.
+        GroupData second = board.snapshot.groups.first();
+        second.id = fixedId(41);
+        second.children.clear();
+        for (NoteData &n : board.snapshot.notes) {
+            if (n.groupId.isNull()) {
+                n.groupId = second.id;
+                n.transform = Affine2D();
+                second.children.append(n.id);
+            }
+        }
+        QVERIFY(!second.children.isEmpty());
+        second.z = 9;
+        board.snapshot.groups.append(second);
+        ConnectorData c;
+        c.id = fixedId(42);
+        c.from = board.snapshot.groups.first().id;
+        c.to = second.id;
+        c.arrows = ConnectorArrows::Both;
+        c.color = 0xFF3FB6A8u;
+        c.label = u"variant of\nsame light ✓"_s;
+        board.snapshot.connectors.append(c);
+        const QByteArray json = writeManifest(board, {});
+        const QJsonObject written = toObject(json).value(u"connectors"_s).toArray().at(0).toObject();
+        QCOMPARE(written.value(u"arrows"_s).toString(), u"both"_s);
+        QCOMPARE(written.value(u"color"_s).toString(), u"#FF3FB6A8"_s);
+        QString error;
+        auto read = readManifest(json, QString(), Limits{}, &error);
+        QVERIFY2(read, qPrintable(error));
+        QCOMPARE(read->content.snapshot.connectors, QList<ConnectorData>{c});
+
+        QJsonObject root = toObject(json);
+        root.remove(u"connectors"_s);
+        read = readManifest(toJson(root), QString(), Limits{}, nullptr);
+        QVERIFY(read && read->content.snapshot.connectors.isEmpty());
+
+        root = toObject(json);
+        inFirst(u"connectors"_s, [](QJsonObject &o) { o.insert(u"arrows"_s, u"sideways"_s); })(root);
+        QVERIFY(!readManifest(toJson(root), QString(), Limits{}, nullptr));
+        root = toObject(json);
+        inFirst(u"connectors"_s, [&c](QJsonObject &o) { o.insert(u"to"_s, c.from.toString()); })(root);
+        QVERIFY(!readManifest(toJson(root), QString(), Limits{}, nullptr)); // to itself
+    }
+
     void ignoresUnknownMembers()
     {
         QJsonObject root = toObject(writeManifest(richBoard(*m_fixture.store), {}));

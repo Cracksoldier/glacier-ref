@@ -179,6 +179,8 @@ private:
     void renameGroup();
     void renameGroupById(const Id &groupId);
     void editGroupStyle();
+    void editConnectionStyle(bool focusLabel = false);
+    void connectSelectedGroups();
     void editNoteStyle();
     void chooseBackground();
     void chooseArrangeSpacing();

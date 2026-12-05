@@ -2,6 +2,7 @@
 
 #include "glacier/editing/CommandController.h"
 #include "glacier/editing/NoteLayout.h"
+#include "glacier/editing/Operations.h"
 
 #include <QColor>
 #include <QContextMenuEvent>
@@ -28,6 +29,7 @@ namespace {
 
 const QColor OutlineDark(0x10, 0x14, 0x18);
 const QColor OutlineLight(0x7f, 0xd4, 0xff);
+const QColor HandleAccent(0x5f, 0xa8, 0xd3); // glacier blue: connect handle
 const QColor LockedColor(0xff, 0xb3, 0x47);
 constexpr double FitMargin = 0.05;
 constexpr double DragThreshold = 3.0;
@@ -283,6 +285,70 @@ BoardItem *BoardView::unitAt(QPointF viewportPos) const
     return nullptr;
 }
 
+ConnectorItem *BoardView::connectorAt(QPointF viewportPos) const
+{
+    if (!m_scene || !m_scene->activeGroup().isNull())
+        return nullptr;
+    // Arrowheads and labels: exact shapes (they keep their on-screen size).
+    const auto hits = items(viewportPos.toPoint());
+    for (QGraphicsItem *hit : hits)
+        if (hit->type() == ConnectorItem::ArrowType || hit->type() == ConnectorItem::LabelType)
+            if (hit->isVisible() && hit->parentItem() && hit->parentItem()->type() == ConnectorItem::Type)
+                return static_cast<ConnectorItem *>(hit->parentItem());
+    // The line: within a few pixels on screen.
+    ConnectorItem *best = nullptr;
+    double bestDistance = 6.0;
+    for (ConnectorItem *item : m_scene->connectorItems()) {
+        const QLineF line = item->line();
+        if (line.isNull())
+            continue;
+        const QPointF a = viewportTransform().map(line.p1()), b = viewportTransform().map(line.p2());
+        const QPointF ab = b - a;
+        const double length2 = QPointF::dotProduct(ab, ab);
+        const double t = length2 > 0 ? std::clamp(QPointF::dotProduct(viewportPos - a, ab) / length2, 0.0, 1.0) : 0.0;
+        const double distance = QLineF(viewportPos, a + t * ab).length();
+        if (distance <= bestDistance) {
+            bestDistance = distance;
+            best = item;
+        }
+    }
+    return best;
+}
+
+GroupItem *BoardView::groupAt(QPointF viewportPos) const
+{
+    if (!m_scene || !m_scene->activeGroup().isNull())
+        return nullptr;
+    BoardItem *hit = unitAt(viewportPos);
+    return hit && hit->type() == GroupItem::Type ? static_cast<GroupItem *>(hit) : nullptr;
+}
+
+std::optional<QPointF> BoardView::connectHandle() const
+{
+    if (!m_scene || isCropping() || m_editingNote || !m_scene->activeGroup().isNull())
+        return std::nullopt;
+    if (m_gesture != Gesture::None && m_gesture != Gesture::Connect && m_gesture != Gesture::PendingMove)
+        return std::nullopt;
+    const QList<Id> selected = m_scene->selectedIds();
+    const Id group = m_gesture == Gesture::Connect ? m_connectSource
+                     : selected.size() == 1 && m_scene->groupItem(selected.first()) ? selected.first()
+                                                                                    : Id();
+    if (group.isNull())
+        return std::nullopt;
+    const QPolygonF outline = viewportTransform().map(m_scene->groupOutline(group));
+    if (outline.size() < 4)
+        return std::nullopt;
+    // Just outside the middle of the frame's right edge (TL, TR, BR, BL).
+    const QPointF centre = (outline[0] + outline[2]) / 2;
+    const QPointF edge = (outline[1] + outline[2]) / 2;
+    QPointF out = edge - centre;
+    const double length = std::hypot(out.x(), out.y());
+    if (length < 1e-6)
+        return std::nullopt;
+    out /= length;
+    return edge + out * 16.0;
+}
+
 // --- Mouse -------------------------------------------------------------------------
 
 void BoardView::mousePressEvent(QMouseEvent *event)
@@ -328,6 +394,17 @@ void BoardView::mousePressEvent(QMouseEvent *event)
         return;
     }
 
+    // Connect handle of a selected group: drag onto another group.
+    if (const auto handle = connectHandle(); handle && QLineF(*handle, pos).length() <= 10.0) {
+        m_connectSource = m_scene->selectedIds().first();
+        m_connectPos = pos;
+        m_gesture = Gesture::Connect;
+        updateCursor();
+        viewport()->update();
+        event->accept();
+        return;
+    }
+
     const bool shift = event->modifiers() & Qt::ShiftModifier;
     const QList<Id> selected = m_scene->selectedIds();
     const TransformTool::Frame frame = TransformTool::frameFor(*m_scene, selected);
@@ -354,6 +431,12 @@ void BoardView::mousePressEvent(QMouseEvent *event)
         event->accept();
         return;
     }
+    if (ConnectorItem *connector = connectorAt(pos)) {
+        m_scene->selectConnector(connector->entityId());
+        event->accept();
+        return;
+    }
+    m_scene->selectConnector(Id());
     m_gesture = Gesture::RubberBand;
     m_rubberOrigin = pos;
     m_rubberCurrent = pos;
@@ -381,6 +464,11 @@ void BoardView::mouseMoveEvent(QMouseEvent *event)
         viewport()->update();
         event->accept();
         return;
+    case Gesture::Connect:
+        m_connectPos = pos;
+        viewport()->update();
+        event->accept();
+        return;
     case Gesture::PendingMove:
         if (QLineF(pos, m_pressPos).length() >= DragThreshold && m_scene) {
             const QList<Id> selected = m_scene->selectedIds();
@@ -405,6 +493,20 @@ void BoardView::mouseMoveEvent(QMouseEvent *event)
 
 void BoardView::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (m_gesture == Gesture::Connect && event->button() == Qt::LeftButton) {
+        const Id source = m_connectSource;
+        m_gesture = Gesture::None;
+        m_connectSource = Id();
+        updateCursor();
+        if (GroupItem *target = groupAt(event->position()); target && target->entityId() != source && m_scene) {
+            const OpResult result = ops::connect(*m_scene->document(), source, target->entityId());
+            if (runEdit(result, tr("Connect Groups")) && !result.created.isEmpty())
+                m_scene->selectConnector(result.created.first());
+        }
+        viewport()->update();
+        event->accept();
+        return;
+    }
     if (m_cropDrag != CropDrag::None && event->button() == Qt::LeftButton) {
         m_cropDrag = CropDrag::None;
         event->accept();
@@ -501,6 +603,12 @@ void BoardView::mouseDoubleClickEvent(QMouseEvent *event)
     }
     BoardItem *hit = unitAt(event->position());
     if (!hit) {
+        if (ConnectorItem *connector = connectorAt(event->position())) {
+            m_scene->selectConnector(connector->entityId());
+            emit connectorActivated(connector->entityId());
+            event->accept();
+            return;
+        }
         // Double-click on a group member while outside group mode.
         const auto hits = items(event->position().toPoint());
         for (QGraphicsItem *it : hits) {
@@ -535,7 +643,12 @@ void BoardView::contextMenuEvent(QContextMenuEvent *event)
             m_scene->clearSelection();
             hit->setSelected(true);
         } else if (!hit) {
-            m_scene->clearSelection();
+            if (ConnectorItem *connector = connectorAt(event->pos())) {
+                m_scene->selectConnector(connector->entityId());
+            } else {
+                m_scene->selectConnector(Id());
+                m_scene->clearSelection();
+            }
         }
     }
     m_lastCursor = event->pos();
@@ -572,8 +685,10 @@ void BoardView::keyPressEvent(QKeyEvent *event)
             commitTextEdit();
         } else if (isCropping()) {
             cancelCrop();
-        } else if (m_gesture == Gesture::RubberBand) {
+        } else if (m_gesture == Gesture::RubberBand || m_gesture == Gesture::Connect) {
             m_gesture = Gesture::None;
+            m_connectSource = Id();
+            updateCursor();
         } else if (m_scene && !m_scene->activeGroup().isNull()) {
             leaveGroup();
         } else {
@@ -899,6 +1014,30 @@ void BoardView::drawForeground(QPainter *painter, const QRectF &)
         drawCrop(painter);
     else if (!m_editingNote)
         drawSelection(painter);
+
+    // Connect handle and the connection being dragged.
+    if (const auto handle = connectHandle()) {
+        if (m_gesture == Gesture::Connect) {
+            if (GroupItem *target = groupAt(m_connectPos); target && target->entityId() != m_connectSource) {
+                painter->setBrush(Qt::NoBrush);
+                painter->setPen(QPen(HandleAccent, 1.5, Qt::DashLine));
+                painter->drawPolygon(viewportTransform().map(m_scene->groupOutline(target->entityId())));
+            }
+            const QPolygonF source = viewportTransform().map(m_scene->groupOutline(m_connectSource));
+            const QPointF start = ConnectorItem::exitPoint(source, m_connectPos);
+            painter->setPen(QPen(HandleAccent, 2, Qt::DashLine));
+            painter->drawLine(start, m_connectPos);
+        }
+        painter->setPen(QPen(QColor(0x10, 0x12, 0x14), 1));
+        painter->setBrush(HandleAccent);
+        painter->drawEllipse(*handle, 8, 8);
+        // A small arrow pointing outwards.
+        painter->setBrush(QColor(0x10, 0x12, 0x14));
+        painter->setPen(Qt::NoPen);
+        const QPointF tip = *handle + QPointF(4, 0), back = *handle - QPointF(3, 0);
+        const QPointF arrow[] = {tip, back + QPointF(0, -4), back + QPointF(0, 4)};
+        painter->drawPolygon(arrow, 3);
+    }
 
     if (m_gesture == Gesture::RubberBand) {
         painter->setPen(QPen(OutlineLight, 1, Qt::DashLine));

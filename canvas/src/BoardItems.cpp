@@ -1,5 +1,6 @@
 #include "glacier/canvas/BoardItems.h"
 
+#include "glacier/canvas/BoardScene.h"
 #include "glacier/canvas/ImageCache.h"
 #include "glacier/editing/NoteLayout.h"
 
@@ -278,7 +279,16 @@ void NoteEditor::keyPressEvent(QKeyEvent *event)
 GroupItem::GroupItem(const GroupData &data)
     : BoardItem(data.id)
 {
+    setFlag(ItemSendsGeometryChanges);
     setData(data);
+}
+
+QVariant GroupItem::itemChange(GraphicsItemChange change, const QVariant &value)
+{
+    if (change == ItemTransformHasChanged || change == ItemPositionHasChanged)
+        if (auto *board = qobject_cast<BoardScene *>(scene()))
+            board->groupGeometryChanged(entityId());
+    return BoardItem::itemChange(change, value);
 }
 
 void GroupItem::setData(const GroupData &data)
@@ -296,6 +306,8 @@ void GroupItem::refreshGeometry()
     m_content = localRect();
     m_frame = groupFrameGeometry(m_data.frame, m_content);
     setFlag(ItemHasNoContents, m_frame.outer.isNull());
+    if (auto *board = qobject_cast<BoardScene *>(scene()))
+        board->groupGeometryChanged(entityId());
 }
 
 QPainterPath GroupItem::shape() const

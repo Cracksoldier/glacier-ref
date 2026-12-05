@@ -252,6 +252,64 @@ private slots:
         QCOMPARE(m_doc->extentBounds(g), m_doc->worldBounds(g));
     }
 
+    // Connections between groups: creation rules, style, reverse, and they
+    // go with their groups (delete, last member deleted, ungroup) and come
+    // back with undo; copies keep connections between copied groups only.
+    void connectionsFollowTheirGroups()
+    {
+        const QList<Id> more = m_doc->addImages({fakeImage(4, {400, 0}), fakeImage(5, {400, 200})})->itemIds;
+        const OpResult g1 = ops::group(*m_doc, {m_ids[0], m_ids[1]}, {});
+        QVERIFY(applyOp(*m_doc, g1));
+        const OpResult g2 = ops::group(*m_doc, {m_ids[2], more[0]}, {});
+        QVERIFY(applyOp(*m_doc, g2));
+        const Id a = g1.created.first(), b = g2.created.first();
+
+        QVERIFY(!ops::connect(*m_doc, a, a).error.isEmpty());
+        QVERIFY(!ops::connect(*m_doc, a, more[1]).error.isEmpty()); // not a group
+        const OpResult connected = ops::connect(*m_doc, a, b);
+        QVERIFY(applyOp(*m_doc, connected));
+        const Id c = connected.created.first();
+        QCOMPARE(m_doc->connector(c)->arrows, ConnectorArrows::Forward);
+        QVERIFY(!ops::connect(*m_doc, b, a).error.isEmpty()); // already connected
+
+        QVERIFY(applyOp(*m_doc, ops::setConnectorStyle(*m_doc, c, ConnectorArrows::Both, 0x10FF0000u, u"  variant of  "_s)));
+        QCOMPARE(m_doc->connector(c)->arrows, ConnectorArrows::Both);
+        QCOMPARE(m_doc->connector(c)->color, 0xFFFF0000u);
+        QCOMPARE(m_doc->connector(c)->label, u"variant of"_s);
+        QVERIFY(applyOp(*m_doc, ops::reverseConnector(*m_doc, c)));
+        QCOMPARE(m_doc->connector(c)->from, b);
+
+        // Transform and arrange leave connections alone.
+        QVERIFY(applyOp(*m_doc, ops::transform(*m_doc, {a}, Affine2D::translation(10, 0))));
+        QVERIFY(m_doc->connector(c));
+
+        // Duplicate both groups: the copy gets its own connection.
+        const qsizetype before = m_doc->connectors().size();
+        QVERIFY(applyOp(*m_doc, ops::duplicate(*m_doc, {a, b}, {500, 500})));
+        QCOMPARE(m_doc->connectors().size(), before + 1);
+        // Duplicate one group: no connection.
+        QVERIFY(applyOp(*m_doc, ops::duplicate(*m_doc, {a}, {900, 900})));
+        QCOMPARE(m_doc->connectors().size(), before + 1);
+
+        // Deleting a group takes its connection; undo restores it.
+        const OpResult removed = ops::remove(*m_doc, {a});
+        QVERIFY(removed.change && removed.change->remove.contains(c));
+        const auto inverse = m_doc->apply(*removed.change);
+        QVERIFY(inverse && !m_doc->connector(c));
+        QVERIFY(m_doc->apply(*inverse));
+        QVERIFY(m_doc->connector(c));
+
+        // Deleting a group's last members removes the group and the connection.
+        QVERIFY(ops::remove(*m_doc, {m_ids[0], m_ids[1]}).change->remove.contains(c));
+        // Ungroup removes it too.
+        QVERIFY(ops::ungroup(*m_doc, {b}).change->remove.contains(c));
+        // A connection alone can be deleted.
+        const OpResult only = ops::remove(*m_doc, {c});
+        QCOMPARE(only.change->remove, QList<Id>{c});
+        QVERIFY(applyOp(*m_doc, only));
+        QCOMPARE(m_doc->validate(), QString());
+    }
+
     void groupingRules()
     {
         const OpResult grouped = ops::group(*m_doc, {m_ids[0], m_ids[1]}, {});

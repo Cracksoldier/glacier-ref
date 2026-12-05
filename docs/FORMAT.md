@@ -43,6 +43,7 @@ A JSON object. Readers ignore unknown members, so later minor additions don't ne
   "assets": [],
   "items": [],
   "groups": [],
+  "connectors": [],
   "view": {}
 }
 ```
@@ -58,6 +59,7 @@ A JSON object. Readers ignore unknown members, so later minor additions don't ne
 | `assets` | array of assets | images referenced by items |
 | `items` | array of items | images and notes |
 | `groups` | array of groups | flat groups |
+| `connectors` | array of connections, optional | lines between groups; missing means none |
 | `view` | object | board view settings |
 
 ### Common value types
@@ -131,6 +133,18 @@ Each item has `id`, `type`, `transform`, `z` (number), `locked` (boolean) and, f
 The frame's geometry is not stored: it surrounds the members' bounds in group-local coordinates with a padding of `max(8, 0.02·s)` and, with a title, a title bar of height `max(24, 0.045·s)` on top, where `s` is the longer side of those bounds. It is drawn in the group's frame, so it follows the group transform. The `frame` member was added within schema 1; older readers ignore it.
 
 Groups are flat: members are image or note items, never groups. Every item listed in a group's `children` has that group's ID in its `group` member and vice versa, and an item belongs to at most one group.
+
+### Connections
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `id` | ID | |
+| `from`, `to` | ID | two different groups of this board |
+| `arrows` | `"none"`, `"forward"` or `"both"` | arrowheads: none, at `to`, or at both ends |
+| `color` | colour | line colour; drawn opaque |
+| `label` | string, ≤ 500 characters | optional text at the middle of the line; may contain line breaks |
+
+Two groups are connected at most once, in either direction. A connection is a straight line between the two groups' visible frames (or their members' bounds when the frame is hidden); its geometry is not stored. Removing a group removes its connections. The array was added within schema 1: older readers ignore it, so a board saved by a build without connections loses them.
 
 ### View
 

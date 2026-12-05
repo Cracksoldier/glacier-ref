@@ -33,11 +33,28 @@ ClipboardFragment sampleFragment(BoardDocument &doc)
     // A non-default frame, so copy and paste must carry it.
     doc.apply(*ops::setGroupStyle(doc, {grouped.created.first()}, GroupFrame{true, 0xFFE58A3Au, true}).change);
     doc.apply(*ops::createNote(doc, {50, 300}, u"Größe ✓"_s).change);
+    // A second group and a connection between the two.
+    const QByteArray bytesC("third image bytes"), bytesD("fourth image bytes");
+    NewImage c = test::fakeImage(0, {600, 0});
+    c.sha256 = SessionAssetStore::sha256Hex(bytesC);
+    c.byteLength = bytesC.size();
+    NewImage d = test::fakeImage(0, {800, 0});
+    d.sha256 = SessionAssetStore::sha256Hex(bytesD);
+    d.byteLength = bytesD.size();
+    const auto more = doc.addImages({c, d})->itemIds;
+    const OpResult second = ops::group(doc, more, u"other"_s);
+    doc.apply(*second.change);
+    const OpResult connected = ops::connect(doc, grouped.created.first(), second.created.first());
+    doc.apply(*connected.change);
+    doc.apply(*ops::setConnectorStyle(doc, connected.created.first(), ConnectorArrows::Both, 0xFF3FB6A8u,
+                                      u"variant of ✓"_s).change);
 
     ClipboardFragment fragment;
     fragment.snapshot = doc.snapshot(doc.topLevelIdsByZ());
     fragment.assetBytes.insert(a.sha256, bytesA);
     fragment.assetBytes.insert(b.sha256, bytesB);
+    fragment.assetBytes.insert(c.sha256, bytesC);
+    fragment.assetBytes.insert(d.sha256, bytesD);
     return fragment;
 }
 
@@ -63,7 +80,9 @@ private slots:
         BoardDocument other;
         const OpResult pasted = ops::paste(other, decoded->snapshot, QPointF(0, 0));
         QVERIFY(pasted.change && other.apply(*pasted.change));
-        QCOMPARE(other.itemCount(), 3);
+        QCOMPARE(other.itemCount(), 5);
+        QCOMPARE(other.connectors().size(), 1); // the connection came along
+        QCOMPARE(other.connectors().begin()->label, u"variant of ✓"_s);
         QCOMPARE(other.validate(), QString());
     }
 

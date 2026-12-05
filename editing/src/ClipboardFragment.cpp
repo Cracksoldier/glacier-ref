@@ -184,6 +184,17 @@ QByteArray encodeFragment(const ClipboardFragment &fragment)
                                   {u"title"_s, g.frame.showTitle}}},
         });
     }
+    QCborArray connectors;
+    for (const ConnectorData &c : fragment.snapshot.connectors) {
+        connectors.append(QCborMap{
+            {u"id"_s, idValue(c.id)},
+            {u"from"_s, idValue(c.from)},
+            {u"to"_s, idValue(c.to)},
+            {u"arrows"_s, int(c.arrows)},
+            {u"color"_s, qint64(c.color)},
+            {u"label"_s, c.label},
+        });
+    }
     const QCborMap root{
         {u"format"_s, FormatName},
         {u"version"_s, FormatVersion},
@@ -191,6 +202,7 @@ QByteArray encodeFragment(const ClipboardFragment &fragment)
         {u"images"_s, images},
         {u"notes"_s, notes},
         {u"groups"_s, groups},
+        {u"connectors"_s, connectors},
     };
     return QCborValue(root).toCbor();
 }
@@ -300,6 +312,23 @@ std::optional<ClipboardFragment> decodeFragment(const QByteArray &data, const Li
             g.frame.showTitle = r.boolean(f.value(u"title"_s), "frame.title");
         }
         fragment.snapshot.groups.append(g);
+    }
+    // Optional: fragments from builds before connections have none.
+    if (root.contains(u"connectors"_s)) {
+        for (const QCborValue &v : r.array(root, u"connectors"_s, limits.maxItems)) {
+            const QCborMap m = v.toMap();
+            ConnectorData c;
+            c.id = r.id(m.value(u"id"_s), "id");
+            c.from = r.id(m.value(u"from"_s), "from");
+            c.to = r.id(m.value(u"to"_s), "to");
+            const qint64 arrows = r.number(m.value(u"arrows"_s), "arrows");
+            if (arrows < 0 || arrows > 2)
+                r.fail(u"invalid connection arrows"_s);
+            c.arrows = ConnectorArrows(int(arrows));
+            c.color = r.color(m.value(u"color"_s), "color") | 0xFF000000u;
+            c.label = r.string(m.value(u"label"_s), "label", BoardDocument::MaxConnectorLabelLength);
+            fragment.snapshot.connectors.append(c);
+        }
     }
 
     if (r.failed())

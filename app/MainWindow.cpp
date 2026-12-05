@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include "AppServices.h"
+#include "ConnectionStyleDialog.h"
 #include "FramelessController.h"
 #include "GroupStyleDialog.h"
 #include "Icons.h"
@@ -172,6 +173,7 @@ MainWindow::MainWindow(AppServices &services, QWidget *parent)
         m_view->showToast(tr("This system can't move or resize frameless windows, so the window frame is back."), 5000);
     });
     connect(m_view, &canvas::BoardView::groupTitleActivated, this, &MainWindow::renameGroupById);
+    connect(m_view, &canvas::BoardView::connectorActivated, this, [this] { editConnectionStyle(true); });
     connect(m_view, &canvas::BoardView::escapeUnhandled, this, [this] {
         if (isFrameless())
             setFrameless(false);
@@ -363,7 +365,12 @@ void MainWindow::createActions()
     deleteKeys.append(key(Qt::Key_Backspace));
 #endif
     addAction(editMenu, u"Delete"_s, tr("&Delete"), deleteKeys);
-    edit(u"Delete"_s, [this] { return ops::remove(*m_document, selection()); }, tr("Delete"));
+    edit(u"Delete"_s, [this] {
+        // A selected connection, or the selected items.
+        if (const Id connector = m_scene->selectedConnector(); !connector.isNull())
+            return ops::remove(*m_document, {connector});
+        return ops::remove(*m_document, selection());
+    }, tr("Delete"));
     editMenu->addSeparator();
     addAction(editMenu, u"SelectAll"_s, tr("Select &All"), {key(Qt::CTRL | Qt::Key_A)});
     on(u"SelectAll"_s, &MainWindow::selectAll);
@@ -407,14 +414,27 @@ void MainWindow::createActions()
     addAction(board, u"Ungroup"_s, tr("&Ungroup"), {key(Qt::CTRL | Qt::SHIFT | Qt::Key_G)});
     connect(m_actions.value(u"Ungroup"_s), &QAction::triggered, this, [this] {
         finishModes();
+        int connections = 0;
+        for (const Id &id : selection())
+            connections += int(m_document->connectorsOf(id).size());
         const OpResult r = ops::ungroup(*m_document, selection());
-        if (run(r, tr("Ungroup")))
+        if (run(r, tr("Ungroup"))) {
             m_scene->selectIds(r.created);
+            if (connections > 0)
+                m_view->showToast(tr("Also removed %n connection(s). Undo brings them back.", nullptr, connections));
+        }
     });
     addAction(board, u"RenameGroup"_s, tr("Re&name Group…"), {key(Qt::Key_F2)});
     on(u"RenameGroup"_s, &MainWindow::renameGroup);
     addAction(board, u"GroupStyle"_s, tr("Group St&yle…"));
     on(u"GroupStyle"_s, &MainWindow::editGroupStyle);
+    addAction(board, u"ConnectGroups"_s, tr("Conn&ect Groups"), {key(Qt::CTRL | Qt::Key_K)});
+    on(u"ConnectGroups"_s, &MainWindow::connectSelectedGroups);
+    addAction(board, u"ConnectionStyle"_s, tr("Connection St&yle…"));
+    on(u"ConnectionStyle"_s, [this] { editConnectionStyle(false); });
+    addAction(board, u"ReverseConnection"_s, tr("Re&verse Direction"));
+    edit(u"ReverseConnection"_s, [this] { return ops::reverseConnector(*m_document, m_scene->selectedConnector()); },
+         tr("Reverse Direction"));
     addAction(board, u"ToggleLock"_s, tr("&Lock"), {key(Qt::CTRL | Qt::Key_L)});
     connect(m_actions.value(u"ToggleLock"_s), &QAction::triggered, this, [this] {
         const QList<Id> ids = selection();
@@ -585,6 +605,9 @@ void MainWindow::applyActionIcons()
         {u"Ungroup", Icons16::Action_Ungroup},
         {u"RenameGroup", Icons16::Action_Rename},
         {u"GroupStyle", Icons16::Misc_ColorSwatch},
+        {u"ConnectGroups", Icons16::Navigation_ArrowRight},
+        {u"ConnectionStyle", Icons16::Misc_PaintBrushThin},
+        {u"ReverseConnection", Icons16::Action_Swap},
         {u"Arrange", Icons16::Misc_ItemsGrid},
         {u"ArrangeSpacing", Icons16::Action_SpacingHorizontal},
         {u"LocateLink", Icons16::Navigation_Search},
@@ -629,6 +652,32 @@ QMenu *MainWindow::createContextMenu(QWidget *parent)
         if (QAction *a = m_actions.value(id); a && a->isEnabled())
             menu->addAction(a);
     };
+    if (const Id connector = m_scene->selectedConnector(); !connector.isNull()) {
+        // A connection: its style, arrows, direction, delete.
+        add(u"ConnectionStyle"_s);
+        if (const ConnectorData *c = m_document->connector(connector)) {
+            QMenu *arrows = menu->addMenu(tr("&Arrows"));
+            auto *group = new QActionGroup(arrows);
+            for (auto [kind, text] : {std::pair{ConnectorArrows::None, tr("&Line Only")},
+                                      std::pair{ConnectorArrows::Forward, tr("&One Direction")},
+                                      std::pair{ConnectorArrows::Both, tr("&Both Directions")}}) {
+                QAction *a = arrows->addAction(text);
+                a->setCheckable(true);
+                a->setChecked(c->arrows == kind);
+                group->addAction(a);
+                connect(a, &QAction::triggered, this, [this, connector, kind = kind] {
+                    const ConnectorData *current = m_document->connector(connector);
+                    if (current)
+                        run(ops::setConnectorStyle(*m_document, connector, kind, current->color, current->label),
+                            tr("Connection Style"));
+                });
+            }
+        }
+        add(u"ReverseConnection"_s);
+        menu->addSeparator();
+        add(u"Delete"_s);
+        return menu;
+    }
     const bool hasSelection = !selection().isEmpty();
     if (hasSelection) {
         for (const QString &id : {u"Cut"_s, u"Copy"_s, u"CopyImage"_s, u"Paste"_s, u"Duplicate"_s, u"Delete"_s})
@@ -640,7 +689,8 @@ QMenu *MainWindow::createContextMenu(QWidget *parent)
         for (const QString &id : {u"LocateLink"_s, u"ReloadLink"_s, u"AcceptLinkChange"_s, u"EmbedLink"_s})
             add(id);
         menu->addSeparator();
-        for (const QString &id : {u"Group"_s, u"Ungroup"_s, u"RenameGroup"_s, u"GroupStyle"_s, u"ToggleLock"_s})
+        for (const QString &id : {u"Group"_s, u"Ungroup"_s, u"RenameGroup"_s, u"GroupStyle"_s, u"ConnectGroups"_s,
+                                  u"ToggleLock"_s})
             add(id);
         menu->addSeparator();
         for (const QString &id : {u"BringToFront"_s, u"Raise"_s, u"Lower"_s, u"SendToBack"_s, u"Arrange"_s})
@@ -700,6 +750,12 @@ void MainWindow::updateActionStates()
     set(u"Ungroup"_s, groups > 0 && editable);
     set(u"RenameGroup"_s, (ids.size() == 1 && groups == 1) || !m_scene->activeGroup().isNull());
     set(u"GroupStyle"_s, (groups > 0 && editable) || !m_scene->activeGroup().isNull());
+    set(u"ConnectGroups"_s, ids.size() == 2 && groups == 2);
+    const bool connection = !m_scene->selectedConnector().isNull();
+    set(u"ConnectionStyle"_s, connection);
+    set(u"ReverseConnection"_s, connection);
+    if (connection)
+        set(u"Delete"_s, true);
     set(u"ToggleLock"_s, any && children == 0);
     if (QAction *lock = m_actions.value(u"ToggleLock"_s))
         lock->setText(any && unlocked == 0 ? tr("Un&lock") : tr("&Lock"));
@@ -1779,6 +1835,41 @@ void MainWindow::editGroupStyle()
     run(ops::setGroupStyle(*m_document, groups, dialog.frame(),
                            name.isEmpty() ? std::nullopt : std::optional<QString>(name)),
         tr("Group Style"));
+}
+
+// Connects the two selected groups, in reading order (left to right, top to
+// bottom); the direction can be reversed afterwards.
+void MainWindow::connectSelectedGroups()
+{
+    finishModes();
+    QList<Id> groups;
+    for (const Id &id : selection())
+        if (m_document->group(id))
+            groups.append(id);
+    if (groups.size() != 2)
+        return;
+    const QRectF a = m_document->extentBounds(groups[0]), b = m_document->extentBounds(groups[1]);
+    const bool firstIsFirst = a.left() != b.left() ? a.left() < b.left() : a.top() <= b.top();
+    const OpResult r = ops::connect(*m_document, firstIsFirst ? groups[0] : groups[1],
+                                    firstIsFirst ? groups[1] : groups[0]);
+    if (run(r, tr("Connect Groups")) && !r.created.isEmpty())
+        m_scene->selectConnector(r.created.first());
+}
+
+void MainWindow::editConnectionStyle(bool focusLabel)
+{
+    finishModes();
+    const Id id = m_scene->selectedConnector();
+    const ConnectorData *c = m_document->connector(id);
+    if (!c)
+        return;
+    ConnectionStyleDialog dialog(*c, this);
+    dialog.setObjectName(u"connectionStyleDialog"_s);
+    if (focusLabel)
+        dialog.focusLabel();
+    if (dialog.exec() == QDialog::Accepted)
+        run(ops::setConnectorStyle(*m_document, id, dialog.arrows(), dialog.color(), dialog.label()),
+            tr("Connection Style"));
 }
 
 void MainWindow::editNoteStyle()

@@ -217,12 +217,32 @@ QString BoardDocument::validateState(const State &s, const Limits &limits)
             !e.isEmpty())
             return e;
     }
+
+    // Connections: between two existing, different groups; one per pair.
+    QSet<QPair<Id, Id>> pairs;
+    for (auto it = s.connectors.cbegin(); it != s.connectors.cend(); ++it) {
+        const ConnectorData &c = *it;
+        if (c.id != it.key() || !claim(c.id))
+            return u"duplicate or mismatched connection ID"_s;
+        if (!s.groups.contains(c.from) || !s.groups.contains(c.to))
+            return u"a connection must link two existing groups"_s;
+        if (c.from == c.to)
+            return u"a connection cannot link a group to itself"_s;
+        const QPair<Id, Id> pair = c.from.toString() < c.to.toString() ? qMakePair(c.from, c.to) : qMakePair(c.to, c.from);
+        if (pairs.contains(pair))
+            return u"two groups can be connected only once"_s;
+        pairs.insert(pair);
+        if (c.label.size() > MaxConnectorLabelLength)
+            return u"connection label is too long"_s;
+        if (c.arrows != ConnectorArrows::None && c.arrows != ConnectorArrows::Forward && c.arrows != ConnectorArrows::Both)
+            return u"connection arrows are invalid"_s;
+    }
     return {};
 }
 
 QString BoardDocument::validate() const
 {
-    State s{m_assets, m_images, m_notes, m_groups, m_view};
+    State s{m_assets, m_images, m_notes, m_groups, m_connectors, m_view};
     if (const QString e = validateState(s, m_limits); !e.isEmpty())
         return e;
     if (m_assetsByDigest.size() != m_assets.size())
@@ -254,7 +274,8 @@ QString BoardDocument::validateSnapshot(const Snapshot &snapshot, const ViewSett
         return true;
     };
     if (!collect(s.assets, snapshot.assets) || !collect(s.images, snapshot.images)
-        || !collect(s.notes, snapshot.notes) || !collect(s.groups, snapshot.groups))
+        || !collect(s.notes, snapshot.notes) || !collect(s.groups, snapshot.groups)
+        || !collect(s.connectors, snapshot.connectors))
         return problem;
     return validateState(s, limits);
 }
@@ -271,7 +292,7 @@ std::optional<DocumentChange> BoardDocument::apply(const DocumentChange &change,
     if (change.isEmpty())
         return DocumentChange{};
 
-    State s{m_assets, m_images, m_notes, m_groups, m_view};
+    State s{m_assets, m_images, m_notes, m_groups, m_connectors, m_view};
     DocumentChange inverse;
     DocumentDelta delta;
 
@@ -292,6 +313,9 @@ std::optional<DocumentChange> BoardDocument::apply(const DocumentChange &change,
         } else if (auto gt = s.groups.find(id); gt != s.groups.end()) {
             inverse.insert.groups.append(*gt);
             s.groups.erase(gt);
+        } else if (auto ct = s.connectors.find(id); ct != s.connectors.end()) {
+            inverse.insert.connectors.append(*ct);
+            s.connectors.erase(ct);
         } else if (auto at = s.assets.find(id); at != s.assets.end()) {
             inverse.insert.assets.append(*at);
             s.assets.erase(at);
@@ -304,7 +328,8 @@ std::optional<DocumentChange> BoardDocument::apply(const DocumentChange &change,
 
     // 2. Insertions (IDs must be new).
     auto exists = [&s](const Id &id) {
-        return s.images.contains(id) || s.notes.contains(id) || s.groups.contains(id) || s.assets.contains(id);
+        return s.images.contains(id) || s.notes.contains(id) || s.groups.contains(id) || s.assets.contains(id)
+               || s.connectors.contains(id);
     };
     QString problem;
     auto insertAll = [&](auto &target, const auto &records) {
@@ -320,7 +345,8 @@ std::optional<DocumentChange> BoardDocument::apply(const DocumentChange &change,
         return true;
     };
     if (!insertAll(s.assets, change.insert.assets) || !insertAll(s.images, change.insert.images)
-        || !insertAll(s.notes, change.insert.notes) || !insertAll(s.groups, change.insert.groups)) {
+        || !insertAll(s.notes, change.insert.notes) || !insertAll(s.groups, change.insert.groups)
+        || !insertAll(s.connectors, change.insert.connectors)) {
         setError(error, problem);
         return std::nullopt;
     }
@@ -343,7 +369,8 @@ std::optional<DocumentChange> BoardDocument::apply(const DocumentChange &change,
     };
     if (!updateAll(s.images, change.update.images, inverse.update.images)
         || !updateAll(s.notes, change.update.notes, inverse.update.notes)
-        || !updateAll(s.groups, change.update.groups, inverse.update.groups)) {
+        || !updateAll(s.groups, change.update.groups, inverse.update.groups)
+        || !updateAll(s.connectors, change.update.connectors, inverse.update.connectors)) {
         setError(error, problem);
         return std::nullopt;
     }
@@ -373,6 +400,7 @@ std::optional<DocumentChange> BoardDocument::apply(const DocumentChange &change,
     m_images = std::move(s.images);
     m_notes = std::move(s.notes);
     m_groups = std::move(s.groups);
+    m_connectors = std::move(s.connectors);
     m_view = s.view;
     if (delta.titleChanged)
         m_metadata.title = *change.title;
@@ -481,6 +509,8 @@ EntityKind BoardDocument::kind(const Id &id) const
         return EntityKind::Note;
     if (m_groups.contains(id))
         return EntityKind::Group;
+    if (m_connectors.contains(id))
+        return EntityKind::Connector;
     if (m_assets.contains(id))
         return EntityKind::Asset;
     return EntityKind::None;
@@ -514,6 +544,22 @@ const GroupData *BoardDocument::group(const Id &id) const
 {
     const auto it = m_groups.constFind(id);
     return it == m_groups.cend() ? nullptr : &*it;
+}
+
+const ConnectorData *BoardDocument::connector(const Id &id) const
+{
+    const auto it = m_connectors.constFind(id);
+    return it == m_connectors.cend() ? nullptr : &*it;
+}
+
+QList<Id> BoardDocument::connectorsOf(const Id &groupId) const
+{
+    QList<Id> ids;
+    for (const ConnectorData &c : m_connectors)
+        if (c.from == groupId || c.to == groupId)
+            ids.append(c.id);
+    std::sort(ids.begin(), ids.end(), [](const Id &a, const Id &b) { return a.toString() < b.toString(); });
+    return ids;
 }
 
 Id BoardDocument::groupOf(const Id &id) const
@@ -694,6 +740,13 @@ Snapshot BoardDocument::snapshot(const QList<Id> &ids) const
             addNote(id);
         }
     }
+    // Connections whose two groups are both part of the snapshot.
+    QList<ConnectorData> connections;
+    for (const ConnectorData &c : m_connectors)
+        if (seen.contains(c.from) && seen.contains(c.to))
+            connections.append(c);
+    sortById(connections);
+    snap.connectors = connections;
     return snap;
 }
 
@@ -704,6 +757,8 @@ Snapshot BoardDocument::snapshotAll() const
     snap.images = m_images.values();
     snap.notes = m_notes.values();
     snap.groups = m_groups.values();
+    snap.connectors = m_connectors.values();
+    sortById(snap.connectors);
     sortById(snap.assets);
     sortById(snap.images);
     sortById(snap.notes);

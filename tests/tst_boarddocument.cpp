@@ -143,6 +143,77 @@ private slots:
         QCOMPARE(doc.boundingRect(), doc.extentBounds(group.id));
     }
 
+    // Connections (spec §3): only between two different groups, once per pair;
+    // a group cannot disappear while a connection references it.
+    void connectorsValidateAndUndo()
+    {
+        BoardDocument doc;
+        const QList<Id> ids = doc.addImages({test::fakeImage(1, {0, 0}), test::fakeImage(2, {200, 0}),
+                                             test::fakeImage(3, {0, 300}), test::fakeImage(4, {200, 300})})->itemIds;
+        auto makeGroup = [&](QList<Id> members) {
+            GroupData g;
+            g.id = Id::generate();
+            g.name = u"g"_s;
+            g.children = members;
+            DocumentChange change;
+            change.insert.groups.append(g);
+            for (const Id &m : members) {
+                ImageItemData child = *doc.image(m);
+                child.groupId = g.id;
+                change.update.images.append(child);
+            }
+            return doc.apply(change) ? g.id : Id();
+        };
+        const Id a = makeGroup({ids[0], ids[1]}), b = makeGroup({ids[2], ids[3]});
+        QVERIFY(!a.isNull() && !b.isNull());
+
+        ConnectorData c;
+        c.id = Id::generate();
+        c.from = a;
+        c.to = b;
+        c.label = u"inspired by"_s;
+        DocumentChange insert;
+        insert.insert.connectors.append(c);
+        const auto inverse = doc.apply(insert);
+        QVERIFY(inverse);
+        QCOMPARE(doc.kind(c.id), EntityKind::Connector);
+        QCOMPARE(doc.connectorsOf(a), QList<Id>{c.id});
+        QCOMPARE(doc.snapshotAll().connectors, QList<ConnectorData>{c});
+        QCOMPARE(doc.snapshot({a, b}).connectors, QList<ConnectorData>{c});
+        QVERIFY(doc.snapshot({a}).connectors.isEmpty()); // only with both groups
+
+        auto rejected = [&](ConnectorData bad) {
+            bad.id = Id::generate();
+            DocumentChange change;
+            change.insert.connectors.append(bad);
+            QString error;
+            return !doc.apply(change, &error) && !error.isEmpty();
+        };
+        ConnectorData bad = c;
+        bad.to = a;
+        QVERIFY(rejected(bad)); // to itself
+        bad = c;
+        bad.from = b;
+        bad.to = a;
+        QVERIFY(rejected(bad)); // same pair, other direction
+        bad = c;
+        bad.to = ids[0];
+        QVERIFY(rejected(bad)); // not a group
+        bad = c;
+        bad.label = QString(BoardDocument::MaxConnectorLabelLength + 1, u'x');
+        QVERIFY(rejected(bad));
+
+        DocumentChange dropGroup;
+        dropGroup.remove = {a, ids[0], ids[1]};
+        QVERIFY(!doc.apply(dropGroup)); // still referenced
+        // The inverse of the insertion removes the connection again.
+        QVERIFY(inverse->remove.contains(c.id));
+        QVERIFY(doc.apply(*inverse));
+        QVERIFY(!doc.connector(c.id));
+        dropGroup.remove.removeAll(c.id);
+        QVERIFY(doc.apply(dropGroup)); // nothing references the group now
+    }
+
     void zOrderFollowsInsertion()
     {
         BoardDocument doc;

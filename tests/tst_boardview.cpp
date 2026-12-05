@@ -4,6 +4,7 @@
 #include "glacier/canvas/BoardItems.h"
 #include "glacier/canvas/BoardScene.h"
 #include "glacier/canvas/BoardView.h"
+#include "glacier/canvas/ConnectorItem.h"
 #include "glacier/core/BoardDocument.h"
 #include "glacier/editing/CommandController.h"
 #include "glacier/editing/Geometry.h"
@@ -318,6 +319,93 @@ private slots:
         m_scene->clearSelection();
         QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, toView(between).toPoint());
         QVERIFY(m_scene->selectedIds().isEmpty());
+    }
+
+    // Connections between groups (spec §3): clipped at the frames (also when
+    // rotated), following a group live during a drag, selectable by click,
+    // double-click asks for the style, and the connect handle creates one.
+    void connectionsOnTheCanvas()
+    {
+        const QList<Id> more = m_doc->addImages({fakeImage(4, {600, 0}), fakeImage(5, {900, 0})})->itemIds;
+        const OpResult ga = ops::group(*m_doc, {m_ids[0], m_ids[1]}, {});
+        QVERIFY(m_controller->run(ga, u"Group"_s));
+        const OpResult gb = ops::group(*m_doc, more, {});
+        QVERIFY(m_controller->run(gb, u"Group"_s));
+        const Id a = ga.created.first(), b = gb.created.first();
+        m_view->fitBoard();
+        QWidget *vp = m_view->viewport();
+
+        const OpResult connected = ops::connect(*m_doc, a, b);
+        QVERIFY(m_controller->run(connected, u"Connect"_s));
+        const Id c = connected.created.first();
+        ConnectorItem *item = m_scene->connectorItem(c);
+        QVERIFY(item);
+        QLineF line = item->line();
+        QVERIFY(qAbs(line.p1().x() - m_doc->extentBounds(a).right()) < 0.5);
+        QVERIFY(qAbs(line.p2().x() - m_doc->extentBounds(b).left()) < 0.5);
+        QVERIFY(!m_view->grab().isNull());
+
+        // Live during a drag preview, and after the commit.
+        const QPointF member = toView({50, 50});
+        sendMouse(vp, QEvent::MouseButtonPress, member, Qt::LeftButton, Qt::LeftButton);
+        sendMouse(vp, QEvent::MouseMove, member + QPointF(0, 20), Qt::NoButton, Qt::LeftButton);
+        sendMouse(vp, QEvent::MouseMove, member + QPointF(0, 40), Qt::NoButton, Qt::LeftButton);
+        QVERIFY(item->line().p1().y() > line.p1().y()); // follows the preview
+        sendMouse(vp, QEvent::MouseButtonRelease, member + QPointF(0, 40), Qt::LeftButton, Qt::NoButton);
+        QVERIFY(item->line().p1().y() > line.p1().y());
+        m_controller->undoStack()->undo();
+        QCOMPARE(item->line(), line);
+
+        // Click on the line selects the connection (and only it).
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, toView(line.pointAt(0.3)).toPoint());
+        QCOMPARE(m_scene->selectedConnector(), c);
+        QVERIFY(m_scene->selectedIds().isEmpty());
+        QVERIFY(item->isConnectorSelected());
+        // Clicking a picture selects it and ends the connection's selection.
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, member.toPoint());
+        QVERIFY(m_scene->selectedConnector().isNull());
+        QVERIFY(!item->isConnectorSelected());
+
+        QSignalSpy activated(m_view.get(), &BoardView::connectorActivated);
+        QTest::mouseDClick(vp, Qt::LeftButton, Qt::NoModifier, toView(line.pointAt(0.6)).toPoint());
+        QCOMPARE(activated.size(), 1);
+        QCOMPARE(activated.first().first().value<Id>(), c);
+
+        // A rotated group: the line ends exactly on its rotated frame.
+        QVERIFY(m_controller->run(ops::rotate(*m_doc, {b}, 30), u"Rotate"_s));
+        line = item->line();
+        const QPolygonF outline = m_scene->groupOutline(b);
+        const QPointF dir = (line.p2() - line.p1()) / line.length();
+        QVERIFY(!outline.containsPoint(line.p2() - dir * 1.0, Qt::OddEvenFill));
+        QVERIFY(outline.containsPoint(line.p2() + dir * 1.0, Qt::OddEvenFill));
+
+        // The connect handle: drag from group A onto group B.
+        QVERIFY(m_controller->run(ops::remove(*m_doc, {c}), u"Delete"_s));
+        QVERIFY(!m_scene->connectorItem(c));
+        m_scene->selectIds({a});
+        const QRectF frameA = m_doc->extentBounds(a);
+        const QPointF handle = toView(QPointF(frameA.right(), frameA.center().y())) + QPointF(16, 0);
+        const QPointF target = toView(m_doc->extentBounds(b).center());
+        // Escape cancels.
+        sendMouse(vp, QEvent::MouseButtonPress, handle, Qt::LeftButton, Qt::LeftButton);
+        sendMouse(vp, QEvent::MouseMove, target, Qt::NoButton, Qt::LeftButton);
+        QTest::keyClick(m_view.get(), Qt::Key_Escape);
+        sendMouse(vp, QEvent::MouseButtonRelease, target, Qt::LeftButton, Qt::NoButton);
+        QVERIFY(m_doc->connectors().isEmpty());
+        // A real drag connects.
+        m_scene->selectIds({a});
+        drag(vp, handle, target);
+        QCOMPARE(m_doc->connectors().size(), 1);
+        const ConnectorData made = *m_doc->connectors().begin();
+        QCOMPARE(made.from, a);
+        QCOMPARE(made.to, b);
+        QCOMPARE(m_scene->selectedConnector(), made.id);
+
+        // Group mode: connections are not selectable.
+        QTest::mouseDClick(vp, Qt::LeftButton, Qt::NoModifier, member.toPoint());
+        QCOMPARE(m_scene->activeGroup(), a);
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, toView(m_scene->connectorItem(made.id)->line().pointAt(0.5)).toPoint());
+        QVERIFY(m_scene->selectedConnector().isNull());
     }
 
     // The frame follows a member moved inside the group.

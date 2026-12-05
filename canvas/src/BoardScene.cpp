@@ -26,8 +26,72 @@ BoardScene::BoardScene(BoardDocument *document, ImageCache *cache, QObject *pare
         initial.inserted.append(i.id);
     for (const NoteData &n : document->notes())
         initial.inserted.append(n.id);
+    for (const ConnectorData &c : document->connectors())
+        initial.inserted.append(c.id);
     initial.viewChanged = true;
     applyDelta(initial);
+
+    // Selecting items ends a connection's selection.
+    connect(this, &QGraphicsScene::selectionChanged, this, [this] {
+        if (!m_selectedConnector.isNull() && !selectedItems().isEmpty()) {
+            if (ConnectorItem *c = m_connectors.value(m_selectedConnector))
+                c->setConnectorSelected(false);
+            m_selectedConnector = Id();
+        }
+    });
+}
+
+void BoardScene::selectConnector(const Id &id)
+{
+    if (id == m_selectedConnector && (id.isNull() || selectedItems().isEmpty()))
+        return;
+    if (!id.isNull() && !m_connectors.contains(id))
+        return;
+    if (ConnectorItem *old = m_connectors.value(m_selectedConnector))
+        old->setConnectorSelected(false);
+    m_selectedConnector = id;
+    if (ConnectorItem *item = m_connectors.value(id))
+        item->setConnectorSelected(true);
+    {
+        const QSignalBlocker blocker(this);
+        if (!id.isNull())
+            clearSelection();
+    }
+    emit selectionChanged();
+}
+
+QPolygonF BoardScene::groupOutline(const Id &groupId) const
+{
+    const GroupItem *group = groupItem(groupId);
+    if (!group)
+        return {};
+    return group->mapToScene(group->hasVisibleFrame() ? group->boundingRect() : group->localRect());
+}
+
+void BoardScene::updateConnectorEndpoints(ConnectorItem *item)
+{
+    item->setEndpoints(groupOutline(item->data().from), groupOutline(item->data().to));
+}
+
+void BoardScene::groupGeometryChanged(const Id &groupId)
+{
+    for (ConnectorItem *item : std::as_const(m_connectors))
+        if (item->data().from == groupId || item->data().to == groupId)
+            updateConnectorEndpoints(item);
+}
+
+void BoardScene::refreshConnector(const Id &id)
+{
+    const ConnectorData *data = m_document->connector(id);
+    if (!data)
+        return;
+    if (ConnectorItem *item = m_connectors.value(id)) {
+        item->setData(*data);
+    } else {
+        item = new ConnectorItem(*data);
+        addItem(item);
+        m_connectors.insert(id, item);
+    }
 }
 
 ImageItem *BoardScene::imageItem(const Id &id) const
@@ -67,6 +131,11 @@ void BoardScene::applyDelta(const DocumentDelta &delta)
         refreshEntity(id);
     for (const Id &id : delta.updated)
         refreshEntity(id);
+    // Connections (their groups exist by now).
+    for (const Id &id : delta.inserted)
+        refreshConnector(id);
+    for (const Id &id : delta.updated)
+        refreshConnector(id);
     // 4. Groups: transform, lock, child order.
     for (const Id &id : delta.inserted)
         refreshGroup(id);
@@ -81,6 +150,9 @@ void BoardScene::applyDelta(const DocumentDelta &delta)
     for (const Id &g : std::as_const(touchedGroups))
         if (GroupItem *item = groupItem(g))
             item->refreshGeometry();
+    // 6. Connection endpoints follow their groups.
+    for (ConnectorItem *item : std::as_const(m_connectors))
+        updateConnectorEndpoints(item);
 
     if (!m_activeGroup.isNull() && !m_document->group(m_activeGroup))
         leaveGroup();
@@ -158,6 +230,14 @@ void BoardScene::refreshGroup(const Id &id)
 
 void BoardScene::removeEntity(const Id &id)
 {
+    if (ConnectorItem *connector = m_connectors.take(id)) {
+        if (m_selectedConnector == id) {
+            m_selectedConnector = Id();
+            emit selectionChanged();
+        }
+        delete connector;
+        return;
+    }
     BoardItem *item = m_items.take(id);
     if (!item)
         return;
@@ -203,6 +283,7 @@ void BoardScene::enterGroup(const Id &groupId)
 {
     if (!m_document || !m_document->group(groupId) || m_activeGroup == groupId)
         return;
+    selectConnector(Id());
     clearSelection();
     m_activeGroup = groupId;
     applySelectability();

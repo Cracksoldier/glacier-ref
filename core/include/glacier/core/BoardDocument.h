@@ -100,6 +100,27 @@ struct GroupData
     friend bool operator==(const GroupData &, const GroupData &) = default;
 };
 
+// Light gray: the default connection color (ARGB), readable on the dark board.
+inline constexpr quint32 DefaultConnectorColor = 0xFFD0D4DAu;
+
+// Arrowheads of a connection: none, at `to` only, or at both ends.
+enum class ConnectorArrows { None, Forward, Both };
+
+// A straight connection between two groups (spec §3), drawn from frame border
+// to frame border, with an optional label at its middle. Endpoints are group
+// IDs; a group cannot be removed while a connection references it.
+struct ConnectorData
+{
+    Id id;
+    Id from;
+    Id to;
+    ConnectorArrows arrows = ConnectorArrows::Forward;
+    quint32 color = DefaultConnectorColor; // ARGB; drawn opaque
+    QString label;                         // optional, may contain line breaks
+
+    friend bool operator==(const ConnectorData &, const ConnectorData &) = default;
+};
+
 // Board-wide view preferences persisted with the board (spec §3).
 struct ViewSettings
 {
@@ -129,8 +150,12 @@ struct Snapshot
     QList<ImageItemData> images;
     QList<NoteData> notes;
     QList<GroupData> groups;
+    QList<ConnectorData> connectors;
 
-    bool isEmpty() const { return assets.isEmpty() && images.isEmpty() && notes.isEmpty() && groups.isEmpty(); }
+    bool isEmpty() const
+    {
+        return assets.isEmpty() && images.isEmpty() && notes.isEmpty() && groups.isEmpty() && connectors.isEmpty();
+    }
     friend bool operator==(const Snapshot &, const Snapshot &) = default;
 };
 
@@ -178,7 +203,7 @@ struct AddImagesResult
     QList<Id> newAssetIds; // assets created by this call (not previously present)
 };
 
-enum class EntityKind { None, Asset, Image, Note, Group };
+enum class EntityKind { None, Asset, Image, Note, Group, Connector };
 
 // Authoritative board model (spec §6). Independent of graphics items; the only
 // source for serialization. All mutations go through apply(), which validates
@@ -190,6 +215,7 @@ class BoardDocument : public QObject
 
 public:
     static constexpr qsizetype MaxTitleLength = 256;
+    static constexpr qsizetype MaxConnectorLabelLength = 500;
 
     explicit BoardDocument(Limits limits = {}, QObject *parent = nullptr);
 
@@ -228,12 +254,16 @@ public:
     const ImageItemData *image(const Id &id) const;
     const NoteData *note(const Id &id) const;
     const GroupData *group(const Id &id) const;
+    const ConnectorData *connector(const Id &id) const;
     const ViewSettings &view() const { return m_view; }
 
     const QHash<Id, Asset> &assets() const { return m_assets; }
     const QHash<Id, ImageItemData> &images() const { return m_images; }
     const QHash<Id, NoteData> &notes() const { return m_notes; }
     const QHash<Id, GroupData> &groups() const { return m_groups; }
+    const QHash<Id, ConnectorData> &connectors() const { return m_connectors; }
+    // Connections that start or end at the group, sorted by ID.
+    QList<Id> connectorsOf(const Id &groupId) const;
 
     // Group of an image or note (null if top level or not a child).
     Id groupOf(const Id &id) const;
@@ -288,6 +318,7 @@ private:
         QHash<Id, ImageItemData> images;
         QHash<Id, NoteData> notes;
         QHash<Id, GroupData> groups;
+        QHash<Id, ConnectorData> connectors;
         ViewSettings view;
     };
     static QString validateState(const State &state, const Limits &limits);
@@ -302,6 +333,7 @@ private:
     QHash<Id, ImageItemData> m_images;
     QHash<Id, NoteData> m_notes;
     QHash<Id, GroupData> m_groups;
+    QHash<Id, ConnectorData> m_connectors;
     ViewSettings m_view;
 };
 

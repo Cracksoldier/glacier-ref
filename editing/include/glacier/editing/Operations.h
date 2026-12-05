@@ -53,6 +53,13 @@ OpResult renameGroup(const BoardDocument &doc, const Id &groupId, const QString 
 OpResult setGroupStyle(const BoardDocument &doc, const QList<Id> &groupIds, const GroupFrame &frame,
                        const std::optional<QString> &name = std::nullopt);
 
+// Connections between groups (spec §3). `connect` refuses non-groups, the
+// same group and pairs that are already connected; `created` holds the new ID.
+OpResult connect(const BoardDocument &doc, const Id &from, const Id &to);
+OpResult setConnectorStyle(const BoardDocument &doc, const Id &connectorId, ConnectorArrows arrows, quint32 color,
+                           const QString &label);
+OpResult reverseConnector(const BoardDocument &doc, const Id &connectorId);
+
 // Lock state applies to top-level entities only (children follow their group).
 OpResult setLocked(const BoardDocument &doc, const QList<Id> &ids, bool locked);
 OpResult zOrder(const BoardDocument &doc, const QList<Id> &ids, ZOrder op);
@@ -62,8 +69,8 @@ OpResult align(const BoardDocument &doc, const QList<Id> &ids, Align mode);
 // With no ids, arranges all unlocked top-level entities.
 OpResult arrange(const BoardDocument &doc, const QList<Id> &ids, double spacing);
 
-// Removes entities; groups take their children; a group whose last child is
-// removed is removed too.
+// Removes entities and connections; groups take their children and their
+// connections; a group whose last child is removed is removed too.
 OpResult remove(const BoardDocument &doc, const QList<Id> &ids);
 
 // Notes. Heights are computed with NoteLayout.

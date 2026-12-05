@@ -137,6 +137,12 @@ public:
     // Recomputes the frame after the children changed.
     void refreshGeometry();
     bool hasVisibleFrame() const { return !m_frame.outer.isNull(); }
+
+protected:
+    // Transform changes (also drag previews) move the group's connections.
+    QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
+
+public:
     // Whether a group-local point is on the title bar.
     bool isOnTitle(const QPointF &local) const { return !m_frame.title.isNull() && m_frame.title.contains(local); }
 

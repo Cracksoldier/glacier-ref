@@ -355,6 +355,41 @@ void decodeGroup(Decoder &d, const QJsonObject &o, Snapshot &snap)
         snap.groups.append(g);
 }
 
+void decodeConnector(Decoder &d, const QJsonObject &o, Snapshot &snap)
+{
+    const QString where = u"a connection"_s;
+    ConnectorData c;
+    c.id = d.id(o, u"id"_s, where);
+    c.from = d.id(o, u"from"_s, where);
+    c.to = d.id(o, u"to"_s, where);
+    const QString arrows = d.string(o, u"arrows"_s, where, 16);
+    if (arrows == u"none"_s)
+        c.arrows = ConnectorArrows::None;
+    else if (arrows == u"forward"_s)
+        c.arrows = ConnectorArrows::Forward;
+    else if (arrows == u"both"_s)
+        c.arrows = ConnectorArrows::Both;
+    else if (d.ok())
+        d.fail(u"a connection's \"arrows\" must be \"none\", \"forward\" or \"both\""_s);
+    c.color = d.color(o, u"color"_s, where) | 0xFF000000u;
+    c.label = d.string(o, u"label"_s, where, BoardDocument::MaxConnectorLabelLength);
+    if (d.ok())
+        snap.connectors.append(c);
+}
+
+QString arrowsName(ConnectorArrows arrows)
+{
+    switch (arrows) {
+    case ConnectorArrows::None:
+        return u"none"_s;
+    case ConnectorArrows::Both:
+        return u"both"_s;
+    case ConnectorArrows::Forward:
+        break;
+    }
+    return u"forward"_s;
+}
+
 } // namespace
 
 QString formatIdentifier()
@@ -458,6 +493,18 @@ QByteArray writeManifest(const BoardContent &content, const ManifestWriteOptions
     root.insert(u"assets"_s, assets);
     root.insert(u"items"_s, items);
     root.insert(u"groups"_s, groups);
+    QJsonArray connectors;
+    for (const ConnectorData &c : snap.connectors) {
+        connectors.append(QJsonObject{
+            {u"id"_s, c.id.toString()},
+            {u"from"_s, c.from.toString()},
+            {u"to"_s, c.to.toString()},
+            {u"arrows"_s, arrowsName(c.arrows)},
+            {u"color"_s, colorString(c.color)},
+            {u"label"_s, c.label},
+        });
+    }
+    root.insert(u"connectors"_s, connectors);
     root.insert(u"view"_s, QJsonObject{
                                {u"background"_s, colorString(content.view.backgroundColor)},
                                {u"grayscale"_s, content.view.grayscale},
@@ -582,6 +629,15 @@ std::optional<ManifestReadResult> readManifest(const QByteArray &json, const QSt
         if (!d.ok())
             break;
         decodeGroup(d, o, c.snapshot);
+    }
+    // Optional (added within schema 1): boards without it have no connections.
+    if (root.contains(u"connectors"_s)) {
+        for (const QJsonValue &v : d.array(root, u"connectors"_s, maxEntries)) {
+            const QJsonObject o = d.object(v, u"a connection"_s);
+            if (!d.ok())
+                break;
+            decodeConnector(d, o, c.snapshot);
+        }
     }
 
     const QJsonObject view = d.object(d.member(root, u"view"_s, where), u"\"view\""_s);

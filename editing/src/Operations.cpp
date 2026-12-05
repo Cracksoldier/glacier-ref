@@ -369,6 +369,10 @@ OpResult ungroup(const BoardDocument &doc, const QList<Id> &groupIds)
     for (const Id &groupId : groups) {
         const GroupData *g = doc.group(groupId);
         change.remove.append(groupId);
+        // Its connections end with it (undo brings them back).
+        for (const Id &c : doc.connectorsOf(groupId))
+            if (!change.remove.contains(c))
+                change.remove.append(c);
         for (const Id &child : g->children) {
             const Affine2D world = doc.worldTransform(child);
             if (const ImageItemData *i = doc.image(child)) {
@@ -438,6 +442,58 @@ OpResult setGroupStyle(const BoardDocument &doc, const QList<Id> &groupIds, cons
             change.update.groups.append(copy);
     }
     return done(std::move(change), skipped);
+}
+
+// ---------------------------------------------------------------------------
+// Connections between groups
+
+OpResult connect(const BoardDocument &doc, const Id &from, const Id &to)
+{
+    if (!doc.group(from) || !doc.group(to))
+        return fail(tr("Only groups can be connected."));
+    if (from == to)
+        return fail(tr("A group cannot be connected to itself. Pick another group."));
+    for (const ConnectorData &c : doc.connectors())
+        if ((c.from == from && c.to == to) || (c.from == to && c.to == from))
+            return fail(tr("These groups are already connected. Change its arrows in Connection Style."));
+    ConnectorData c;
+    c.id = Id::generate();
+    c.from = from;
+    c.to = to;
+    DocumentChange change;
+    change.insert.connectors.append(c);
+    OpResult r = done(std::move(change));
+    r.created.append(c.id);
+    return r;
+}
+
+OpResult setConnectorStyle(const BoardDocument &doc, const Id &connectorId, ConnectorArrows arrows, quint32 color,
+                           const QString &label)
+{
+    const ConnectorData *c = doc.connector(connectorId);
+    if (!c)
+        return fail({});
+    ConnectorData copy = *c;
+    copy.arrows = arrows;
+    copy.color = color | 0xFF000000u;
+    copy.label = label.trimmed().left(BoardDocument::MaxConnectorLabelLength);
+    if (copy == *c)
+        return done({});
+    DocumentChange change;
+    change.update.connectors.append(copy);
+    return done(std::move(change));
+}
+
+OpResult reverseConnector(const BoardDocument &doc, const Id &connectorId)
+{
+    const ConnectorData *c = doc.connector(connectorId);
+    if (!c)
+        return fail({});
+    ConnectorData copy = *c;
+    std::swap(copy.from, copy.to);
+    DocumentChange change;
+    change.update.connectors.append(copy);
+    return done(std::move(change));
 }
 
 // ---------------------------------------------------------------------------
@@ -589,7 +645,11 @@ OpResult remove(const BoardDocument &doc, const QList<Id> &ids)
 {
     int skipped = 0;
     const QList<Id> targets = editableEntities(doc, ids, &skipped);
-    if (targets.isEmpty())
+    QList<Id> connections;
+    for (const Id &id : unique(ids))
+        if (doc.connector(id))
+            connections.append(id);
+    if (targets.isEmpty() && connections.isEmpty())
         return fail(skipped > 0 ? lockedMessage(skipped) : QString());
 
     QSet<Id> removing;
@@ -618,6 +678,12 @@ OpResult remove(const BoardDocument &doc, const QList<Id> &ids)
             change.update.groups.append(copy);
         }
     }
+    // Removed groups take their connections along.
+    for (const Id &id : std::as_const(connections))
+        removing.insert(id);
+    for (const ConnectorData &c : doc.connectors())
+        if (removing.contains(c.from) || removing.contains(c.to))
+            removing.insert(c.id);
     change.remove = QList<Id>(removing.cbegin(), removing.cend());
     std::sort(change.remove.begin(), change.remove.end(),
               [](const Id &a, const Id &b) { return a.toString() < b.toString(); });
@@ -846,6 +912,19 @@ OpResult paste(const BoardDocument &doc, const Snapshot &fragment, std::optional
             n.groupId = remap.value(n.groupId);
         }
         change.insert.notes.append(n);
+    }
+    // Connections between pasted groups (both ends must be in the fragment).
+    for (ConnectorData c : fragment.connectors) {
+        const bool fromPasted = std::any_of(fragment.groups.cbegin(), fragment.groups.cend(),
+                                            [&c](const GroupData &g) { return g.id == c.from; });
+        const bool toPasted = std::any_of(fragment.groups.cbegin(), fragment.groups.cend(),
+                                          [&c](const GroupData &g) { return g.id == c.to; });
+        if (!fromPasted || !toPasted)
+            continue;
+        c.id = Id::generate();
+        c.from = remap.value(c.from);
+        c.to = remap.value(c.to);
+        change.insert.connectors.append(c);
     }
     r.change = std::move(change);
     return r;
