@@ -1,0 +1,77 @@
+diff --color -ru a/src/style/PolishUtils.cpp b/src/style/PolishUtils.cpp
+--- a/src/style/PolishUtils.cpp	2026-12-05 09:47:10.759701543 +0100
++++ b/src/style/PolishUtils.cpp	2026-12-05 09:47:10.769130132 +0100
+@@ -99,6 +99,28 @@
+   }
+ }
+ 
++// Glacier Ref patch (see b/PATCHES.md): changing window
++// flags re-creates the widget, and Qt then unpolishes and re-polishes it (and
++// its children) re-entrantly, erasing their PolishedWidgetRegistry entries.
++// QlementineStyle::polish() therefore applies all window-flag changes here,
++// before it looks up the registry entry it keeps a reference to.
++void polishWindowFlags(QWidget* widget) {
++  const auto addFlags = [](QWidget* w) {
++    const auto flags = w->windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint;
++    if (w->windowFlags() != flags) {
++      w->setWindowFlags(flags);
++    }
++  };
++  if (auto* menu = qobject_cast<QMenu*>(widget)) {
++    addFlags(menu);
++  } else if (auto* itemView = qobject_cast<QAbstractItemView*>(widget)) {
++    auto* popup = itemView->parentWidget();
++    if (popup && popup->inherits("QComboBoxPrivateContainer")) {
++      addFlags(popup);
++    }
++  }
++}
++
+ void polishMenu(
+   QWidget* widget, PolishedWidgetRegistry& registry, PolishedWidgetRegistry::Entry& entry, bool eventFiltersInstalled) {
+   if (auto* menu = qobject_cast<QMenu*>(widget)) {
+@@ -107,8 +129,7 @@
+     menu->setAttribute(Qt::WA_TranslucentBackground, true);
+     menu->setAttribute(Qt::WA_OpaquePaintEvent, false);
+     menu->setAttribute(Qt::WA_NoSystemBackground, true);
+-    menu->setWindowFlag(Qt::FramelessWindowHint, true);
+-    menu->setWindowFlag(Qt::NoDropShadowWindowHint, true);
++    // Window flags: set earlier by polishWindowFlags() (Glacier Ref patch).
+     menu->setProperty("_q_windowsDropShadow", false);
+ 
+     // Place the QMenu correctly by making up for the drop shadow margins.
+@@ -127,8 +148,7 @@
+       popup->setAttribute(Qt::WA_TranslucentBackground, true);
+       popup->setAttribute(Qt::WA_OpaquePaintEvent, false);
+       popup->setAttribute(Qt::WA_NoSystemBackground, true);
+-      popup->setWindowFlag(Qt::FramelessWindowHint, true);
+-      popup->setWindowFlag(Qt::NoDropShadowWindowHint, true);
++      // Window flags: set earlier by polishWindowFlags() (Glacier Ref patch).
+       popup->setProperty("_q_windowsDropShadow", false);
+ 
+       // Same shadow as QMenu.
+diff --color -ru a/src/style/PolishUtils.hpp b/src/style/PolishUtils.hpp
+--- a/src/style/PolishUtils.hpp	2026-12-05 09:47:10.759715474 +0100
++++ b/src/style/PolishUtils.hpp	2026-12-05 09:47:10.769276200 +0100
+@@ -22,6 +22,7 @@
+ void polishExternalFocusFrame(
+   QWidget* widget, PolishedWidgetRegistry& registry, PolishedWidgetRegistry::Entry& entry, bool eventFiltersInstalled);
+ 
++void polishWindowFlags(QWidget* widget);
+ void polishMenu(
+   QWidget* widget, PolishedWidgetRegistry& registry, PolishedWidgetRegistry::Entry& entry, bool eventFiltersInstalled);
+ 
+diff --color -ru a/src/style/QlementineStyle.cpp b/src/style/QlementineStyle.cpp
+--- a/src/style/QlementineStyle.cpp	2026-12-05 09:47:10.759841571 +0100
++++ b/src/style/QlementineStyle.cpp	2026-12-05 09:47:10.769995749 +0100
+@@ -4940,6 +4940,10 @@
+ 
+   QCommonStyle::polish(w);
+ 
++  // Glacier Ref patch: may re-polish `w` re-entrantly, so it must run before
++  // the registry entry below is looked up (see PolishUtils.cpp).
++  polishWindowFlags(w);
++
+   // Ensure we only polish a widget once, otherwise we might
+   // end up with multiple event filters on the same widget.
+   auto& polishedWidgetInfo = _impl->polishedWidgets.ensure(w);

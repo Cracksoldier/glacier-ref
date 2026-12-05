@@ -22,6 +22,7 @@ void polishCommonWidget(QWidget* widget);
 void polishExternalFocusFrame(
   QWidget* widget, PolishedWidgetRegistry& registry, PolishedWidgetRegistry::Entry& entry, bool eventFiltersInstalled);
 
+void polishWindowFlags(QWidget* widget);
 void polishMenu(
   QWidget* widget, PolishedWidgetRegistry& registry, PolishedWidgetRegistry::Entry& entry, bool eventFiltersInstalled);
 

@@ -4940,6 +4940,10 @@ void QlementineStyle::polish(QWidget* w) {
 
   QCommonStyle::polish(w);
 
+  // Glacier Ref patch: may re-polish `w` re-entrantly, so it must run before
+  // the registry entry below is looked up (see PolishUtils.cpp).
+  polishWindowFlags(w);
+
   // Ensure we only polish a widget once, otherwise we might
   // end up with multiple event filters on the same widget.
   auto& polishedWidgetInfo = _impl->polishedWidgets.ensure(w);

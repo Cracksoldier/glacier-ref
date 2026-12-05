@@ -99,6 +99,28 @@ void polishExternalFocusFrame(
   }
 }
 
+// Glacier Ref patch (see third_party/qlementine/PATCHES.md): changing window
+// flags re-creates the widget, and Qt then unpolishes and re-polishes it (and
+// its children) re-entrantly, erasing their PolishedWidgetRegistry entries.
+// QlementineStyle::polish() therefore applies all window-flag changes here,
+// before it looks up the registry entry it keeps a reference to.
+void polishWindowFlags(QWidget* widget) {
+  const auto addFlags = [](QWidget* w) {
+    const auto flags = w->windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint;
+    if (w->windowFlags() != flags) {
+      w->setWindowFlags(flags);
+    }
+  };
+  if (auto* menu = qobject_cast<QMenu*>(widget)) {
+    addFlags(menu);
+  } else if (auto* itemView = qobject_cast<QAbstractItemView*>(widget)) {
+    auto* popup = itemView->parentWidget();
+    if (popup && popup->inherits("QComboBoxPrivateContainer")) {
+      addFlags(popup);
+    }
+  }
+}
+
 void polishMenu(
   QWidget* widget, PolishedWidgetRegistry& registry, PolishedWidgetRegistry::Entry& entry, bool eventFiltersInstalled) {
   if (auto* menu = qobject_cast<QMenu*>(widget)) {
@@ -107,8 +129,7 @@ void polishMenu(
     menu->setAttribute(Qt::WA_TranslucentBackground, true);
     menu->setAttribute(Qt::WA_OpaquePaintEvent, false);
     menu->setAttribute(Qt::WA_NoSystemBackground, true);
-    menu->setWindowFlag(Qt::FramelessWindowHint, true);
-    menu->setWindowFlag(Qt::NoDropShadowWindowHint, true);
+    // Window flags: set earlier by polishWindowFlags() (Glacier Ref patch).
     menu->setProperty("_q_windowsDropShadow", false);
 
     // Place the QMenu correctly by making up for the drop shadow margins.
@@ -127,8 +148,7 @@ void polishComboBoxPopup(QWidget* widget, const QlementineStyle& style) {
       popup->setAttribute(Qt::WA_TranslucentBackground, true);
       popup->setAttribute(Qt::WA_OpaquePaintEvent, false);
       popup->setAttribute(Qt::WA_NoSystemBackground, true);
-      popup->setWindowFlag(Qt::FramelessWindowHint, true);
-      popup->setWindowFlag(Qt::NoDropShadowWindowHint, true);
+      // Window flags: set earlier by polishWindowFlags() (Glacier Ref patch).
       popup->setProperty("_q_windowsDropShadow", false);
 
       // Same shadow as QMenu.
