@@ -115,6 +115,9 @@ private slots:
         QTest::newRow("non-finite transform") << 2;
         QTest::newRow("oversized note") << 3;
         QTest::newRow("asset over limit") << 4;
+        QTest::newRow("fractional arrows") << 5;
+        QTest::newRow("arrows out of range") << 6;
+        QTest::newRow("connection to a missing group") << 7;
     }
 
     void rejectsTamperedContent()
@@ -138,6 +141,26 @@ private slots:
         case 2: fragment.snapshot.images.first().transform.dx = std::numeric_limits<double>::infinity(); break;
         case 3: limits.maxNoteCharacters = 3; break;
         case 4: limits.maxAssetBytes = 4; break;
+        case 5:
+        case 6:
+        case 7: {
+            QCborMap root = QCborValue::fromCbor(encodeFragment(fragment)).toMap();
+            QCborArray connectors = root.value(u"connectors"_s).toArray();
+            QVERIFY(!connectors.isEmpty());
+            QCborMap first = connectors.at(0).toMap();
+            if (defect == 5)
+                first.insert(u"arrows"_s, 1.5);
+            else if (defect == 6)
+                first.insert(u"arrows"_s, 7);
+            else
+                first.insert(u"to"_s, first.value(u"id"_s)); // not a group
+            connectors[0] = first;
+            root.insert(u"connectors"_s, connectors);
+            QString error;
+            QVERIFY(!decodeFragment(QCborValue(root).toCbor(), limits, &error));
+            QVERIFY(!error.isEmpty());
+            return;
+        }
         }
         QString error;
         QVERIFY(!decodeFragment(encodeFragment(fragment), limits, &error));

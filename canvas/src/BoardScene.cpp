@@ -3,6 +3,7 @@
 #include "glacier/canvas/ImageCache.h"
 #include "glacier/core/Limits.h"
 
+#include <QEvent>
 #include <QSet>
 #include <QSignalBlocker>
 
@@ -39,6 +40,16 @@ BoardScene::BoardScene(BoardDocument *document, ImageCache *cache, QObject *pare
             m_selectedConnector = Id();
         }
     });
+}
+
+bool BoardScene::event(QEvent *event)
+{
+    // Connection labels are measured with the UI font, which a theme switch
+    // changes (QApplication::setFont notifies every scene).
+    if (event->type() == QEvent::ApplicationFontChange || event->type() == QEvent::FontChange)
+        for (ConnectorItem *item : std::as_const(m_connectors))
+            item->refreshLabel();
+    return QGraphicsScene::event(event);
 }
 
 void BoardScene::selectConnector(const Id &id)

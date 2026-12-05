@@ -44,6 +44,7 @@ private:
     QList<QToolButton *> m_swatches;
     QLabel *m_preview = nullptr;
     QPlainTextEdit *m_label = nullptr;
+    QLabel *m_counter = nullptr;
 };
 
 } // namespace glacier

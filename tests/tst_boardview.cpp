@@ -401,6 +401,26 @@ private slots:
         QCOMPARE(made.to, b);
         QCOMPARE(m_scene->selectedConnector(), made.id);
 
+        // Labels are measured again when the application font changes (theme
+        // switch): the box always fits the font it is drawn with.
+        QVERIFY(m_controller->run(ops::setConnectorStyle(*m_doc, made.id, ConnectorArrows::Forward,
+                                                         DefaultConnectorColor, u"inspired by the same light"_s),
+                                  u"Style"_s));
+        QGraphicsItem *label = nullptr;
+        for (QGraphicsItem *child : m_scene->connectorItem(made.id)->childItems())
+            if (child->type() == ConnectorItem::LabelType)
+                label = child;
+        QVERIFY(label && label->isVisible());
+        const QRectF before = label->boundingRect();
+        const QFont original = QApplication::font();
+        QFont wide(u"Monospace"_s);
+        wide.setStyleHint(QFont::TypeWriter);
+        wide.setLetterSpacing(QFont::AbsoluteSpacing, 3.0);
+        QApplication::setFont(wide);
+        QVERIFY(label->boundingRect().width() > before.width());
+        QApplication::setFont(original);
+        QCOMPARE(label->boundingRect(), before);
+
         // Group mode: connections are not selectable.
         QTest::mouseDClick(vp, Qt::LeftButton, Qt::NoModifier, member.toPoint());
         QCOMPARE(m_scene->activeGroup(), a);

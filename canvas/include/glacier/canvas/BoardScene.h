@@ -73,6 +73,9 @@ signals:
     void viewSettingsChanged();
     void activeGroupChanged(const glacier::Id &groupId);
 
+protected:
+    bool event(QEvent *event) override;
+
 private:
     void applyDelta(const DocumentDelta &delta);
     void refreshEntity(const Id &id);

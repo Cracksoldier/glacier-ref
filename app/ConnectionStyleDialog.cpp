@@ -12,6 +12,8 @@
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QRadioButton>
+#include <QSignalBlocker>
+#include <QTextCursor>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -121,12 +123,35 @@ ConnectionStyleDialog::ConnectionStyleDialog(const ConnectorData &connector, QWi
     m_label->setPlaceholderText(tr("Optional, e.g. \"inspired by\" or \"variant of\""));
     m_label->setTabChangesFocus(true);
     m_label->setFixedHeight(m_label->fontMetrics().lineSpacing() * 4 + 12);
+    m_counter = new QLabel(this);
+    m_counter->setObjectName(u"labelCounter"_s);
+    m_counter->setAlignment(Qt::AlignRight);
+    // The model's limit, enforced while typing (also for pasted text), with
+    // a counter, instead of cutting the text when OK is pressed.
+    auto limitLabel = [this] {
+        const qsizetype max = BoardDocument::MaxConnectorLabelLength;
+        QString text = m_label->toPlainText();
+        if (text.size() > max) {
+            const QSignalBlocker blocker(m_label);
+            QTextCursor cursor = m_label->textCursor();
+            const int position = std::min<int>(cursor.position(), int(max));
+            text.truncate(max);
+            m_label->setPlainText(text);
+            cursor = m_label->textCursor();
+            cursor.setPosition(position);
+            m_label->setTextCursor(cursor);
+        }
+        m_counter->setText(tr("%1 / %2").arg(text.size()).arg(max));
+    };
+    connect(m_label, &QPlainTextEdit::textChanged, this, limitLabel);
+    limitLabel();
 
     auto *form = new QFormLayout;
     form->addRow(tr("Arrows:"), arrowsLayout);
     form->addRow(tr("Color:"), colors);
     form->addRow(QString(), m_preview);
     form->addRow(tr("Label:"), m_label);
+    form->addRow(QString(), m_counter);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);

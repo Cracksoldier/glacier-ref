@@ -39,12 +39,14 @@ $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE.txt')
 Copy-Item (Join-Path $root 'THIRD_PARTY_NOTICES.md') $stage
 Copy-Item (Join-Path $root 'third_party\qlementine\resources\fonts\inter\OFL.txt') (Join-Path $stage 'Inter-OFL.txt')
+Copy-Item (Join-Path $root 'third_party\qlementine\resources\fonts\roboto-mono\LICENSE-2.0.txt') (Join-Path $stage 'RobotoMono-Apache-2.0.txt')
 
 $required = @(
     'glacier-ref.exe', 'Qt6Core.dll', 'Qt6Gui.dll', 'Qt6Widgets.dll', 'Qt6Svg.dll', 'Qt6Concurrent.dll',
     'platforms\qwindows.dll',
     'imageformats\qjpeg.dll', 'imageformats\qgif.dll', 'imageformats\qwebp.dll', 'imageformats\qtiff.dll',
-    'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'
+    'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll',
+    'LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'Inter-OFL.txt', 'RobotoMono-Apache-2.0.txt'
 )
 foreach ($file in $required) {
     if (-not (Test-Path (Join-Path $stage $file))) { throw "missing from the staged folder: $file" }

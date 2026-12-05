@@ -40,6 +40,7 @@
 #include <QCloseEvent>
 #include <QDesktopServices>
 #include <QImageReader>
+#include <QSet>
 #include <QShowEvent>
 #include <QToolButton>
 #include <QColorDialog>
@@ -414,9 +415,12 @@ void MainWindow::createActions()
     addAction(board, u"Ungroup"_s, tr("&Ungroup"), {key(Qt::CTRL | Qt::SHIFT | Qt::Key_G)});
     connect(m_actions.value(u"Ungroup"_s), &QAction::triggered, this, [this] {
         finishModes();
-        int connections = 0;
+        // Each removed connection once, also between two selected groups.
+        QSet<Id> removedConnections;
         for (const Id &id : selection())
-            connections += int(m_document->connectorsOf(id).size());
+            for (const Id &c : m_document->connectorsOf(id))
+                removedConnections.insert(c);
+        const int connections = int(removedConnections.size());
         const OpResult r = ops::ungroup(*m_document, selection());
         if (run(r, tr("Ungroup"))) {
             m_scene->selectIds(r.created);
@@ -658,14 +662,17 @@ QMenu *MainWindow::createContextMenu(QWidget *parent)
         if (const ConnectorData *c = m_document->connector(connector)) {
             QMenu *arrows = menu->addMenu(tr("&Arrows"));
             auto *group = new QActionGroup(arrows);
-            for (auto [kind, text] : {std::pair{ConnectorArrows::None, tr("&Line Only")},
+            // A plain variable, not a structured binding: lambdas capture it
+            // without an init-capture (Apple Clang warns about the shadowing).
+            for (const auto &entry : {std::pair{ConnectorArrows::None, tr("&Line Only")},
                                       std::pair{ConnectorArrows::Forward, tr("&One Direction")},
                                       std::pair{ConnectorArrows::Both, tr("&Both Directions")}}) {
-                QAction *a = arrows->addAction(text);
+                const ConnectorArrows kind = entry.first;
+                QAction *a = arrows->addAction(entry.second);
                 a->setCheckable(true);
                 a->setChecked(c->arrows == kind);
                 group->addAction(a);
-                connect(a, &QAction::triggered, this, [this, connector, kind = kind] {
+                connect(a, &QAction::triggered, this, [this, connector, kind] {
                     const ConnectorData *current = m_document->connector(connector);
                     if (current)
                         run(ops::setConnectorStyle(*m_document, connector, kind, current->color, current->label),

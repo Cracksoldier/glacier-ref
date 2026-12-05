@@ -404,13 +404,31 @@ private slots:
         window.action(u"Undo"_s)->trigger();
         QVERIFY(window.document()->connector(c));
 
-        // Ungroup removes the connection and says so.
-        window.boardScene()->selectIds({a});
+        // Ungroup removes the connection and says so, counting it once even
+        // when both of its groups are ungrouped together.
+        window.boardScene()->selectIds({a, b});
         window.action(u"Ungroup"_s)->trigger();
         QVERIFY(!window.document()->connector(c));
-        QVERIFY(window.boardView()->toastText().contains(u"connection"_s));
+        QVERIFY2(window.boardView()->toastText().contains(u"removed 1 connection"_s),
+                 qPrintable(window.boardView()->toastText()));
         window.action(u"Undo"_s)->trigger();
         QVERIFY(window.document()->connector(c));
+    }
+
+    // The label field stops at the model's limit and shows a counter.
+    void connectionLabelIsLimitedWhileTyping()
+    {
+        ConnectorData data;
+        data.label = u"inspired by"_s;
+        ConnectionStyleDialog dialog(data);
+        auto *field = dialog.findChild<QPlainTextEdit *>(u"connectionLabel"_s);
+        auto *counter = dialog.findChild<QLabel *>(u"labelCounter"_s);
+        QVERIFY(field && counter);
+        QCOMPARE(counter->text(), u"11 / 500"_s);
+        field->setPlainText(QString(600, u'x'));
+        QCOMPARE(field->toPlainText().size(), BoardDocument::MaxConnectorLabelLength);
+        QCOMPARE(counter->text(), u"500 / 500"_s);
+        QCOMPARE(dialog.label().size(), BoardDocument::MaxConnectorLabelLength);
     }
 
     void actionStatesFollowSelection()
@@ -1035,6 +1053,18 @@ private slots:
 
         theme::apply(SettingsService::Theme::Glacier); // back to the suite's appearance
         QVERIFY(isQlementine());
+
+        // Switching back and forth does not register Qlementine's fonts again
+        // (local patch 0002): a font added afterwards reuses the freed slot.
+        const QString probe = u":/qlementine/resources/fonts/roboto-mono/RobotoMono-Regular.ttf"_s;
+        const int first = QFontDatabase::addApplicationFont(probe);
+        QVERIFY(first >= 0);
+        QVERIFY(QFontDatabase::removeApplicationFont(first));
+        theme::apply(SettingsService::Theme::System);
+        theme::apply(SettingsService::Theme::Glacier);
+        const int second = QFontDatabase::addApplicationFont(probe);
+        QCOMPARE(second, first);
+        QFontDatabase::removeApplicationFont(second);
     }
 
     // Regression for the local Qlementine patch (third_party/qlementine/

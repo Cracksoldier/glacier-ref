@@ -76,7 +76,7 @@ public:
         painter->setPen(QPen(border, selected ? 2.0 : 1.0));
         painter->setBrush(QColor(0x20, 0x23, 0x27, 230));
         painter->drawRoundedRect(m_box, 4, 4);
-        painter->setFont(font());
+        painter->setFont(m_font); // the font the box was measured with
         painter->setPen(QColor(0xE6, 0xE6, 0xE6));
         painter->drawText(m_box.adjusted(LabelPadding, LabelPadding, -LabelPadding, -LabelPadding),
                           Qt::AlignCenter | Qt::TextWordWrap, text);
@@ -85,7 +85,8 @@ public:
     {
         prepareGeometryChange();
         text = t;
-        const QFontMetricsF metrics(font());
+        m_font = font();
+        const QFontMetricsF metrics(m_font);
         const QRectF r = metrics.boundingRect(QRectF(0, 0, LabelMaxWidth, 10000), Qt::AlignCenter | Qt::TextWordWrap, text);
         const QSizeF size(r.width() + 2 * LabelPadding, r.height() + 2 * LabelPadding);
         m_box = QRectF(QPointF(-size.width() / 2, -size.height() / 2), size);
@@ -102,6 +103,7 @@ public:
 
 private:
     QRectF m_box;
+    QFont m_font;
 };
 
 } // namespace

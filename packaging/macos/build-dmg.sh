@@ -27,7 +27,13 @@ cp -R "$build/app/glacier-ref.app" "$app"
 
 "$QT_ROOT_DIR/bin/macdeployqt" "$app" -always-overwrite
 mkdir -p "$app/Contents/Resources" # macdeployqt adds no qt.conf and there is no .icns yet
-cp "$root/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/" # before signing: it seals the bundle
+# License texts travel inside the bundle (copied before signing: it seals the
+# bundle) and next to it in the DMG.
+fonts="$root/third_party/qlementine/resources/fonts"
+cp "$root/LICENSE" "$app/Contents/Resources/LICENSE.txt"
+cp "$root/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/"
+cp "$fonts/inter/OFL.txt" "$app/Contents/Resources/Inter-OFL.txt"
+cp "$fonts/roboto-mono/LICENSE-2.0.txt" "$app/Contents/Resources/RobotoMono-Apache-2.0.txt"
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 
@@ -39,6 +45,10 @@ required=(
     Contents/PlugIns/imageformats/libqwebp.dylib
     Contents/PlugIns/imageformats/libqtiff.dylib
     Contents/Frameworks/QtSvg.framework
+    Contents/Resources/LICENSE.txt
+    Contents/Resources/THIRD_PARTY_NOTICES.md
+    Contents/Resources/Inter-OFL.txt
+    Contents/Resources/RobotoMono-Apache-2.0.txt
 )
 # No qt.conf check: Qt 6 finds the plugins in Contents/PlugIns by itself and
 # macdeployqt may not write one. The smoke test (CI Qt moved away) proves
@@ -52,6 +62,8 @@ cp -R "$app" "$dmgroot/"
 ln -s /Applications "$dmgroot/Applications"
 cp "$root/LICENSE" "$dmgroot/LICENSE.txt"
 cp "$root/THIRD_PARTY_NOTICES.md" "$dmgroot/"
+cp "$fonts/inter/OFL.txt" "$dmgroot/Inter-OFL.txt"
+cp "$fonts/roboto-mono/LICENSE-2.0.txt" "$dmgroot/RobotoMono-Apache-2.0.txt"
 name="glacier-ref-$version-macos-arm64.dmg"
 rm -f "$out/$name"
 # hdiutil occasionally reports "Resource busy" on CI runners; retry.

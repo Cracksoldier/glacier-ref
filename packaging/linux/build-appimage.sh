@@ -75,6 +75,10 @@ required=(
     usr/plugins/imageformats/libqtiff.so
     usr/lib/libQt6Svg.so.6
     usr/lib/libQt6WaylandClient.so.6
+    usr/share/doc/glacier-ref/LICENSE
+    usr/share/doc/glacier-ref/THIRD_PARTY_NOTICES.md
+    usr/share/doc/glacier-ref/Inter-OFL.txt
+    usr/share/doc/glacier-ref/RobotoMono-Apache-2.0.txt
 )
 for plugin in "${wayland[@]}" libqoffscreen.so; do required+=("usr/plugins/platforms/$plugin"); done
 for file in "${required[@]}"; do

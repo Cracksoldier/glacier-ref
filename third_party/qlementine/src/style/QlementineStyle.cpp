@@ -85,6 +85,8 @@ QlementineStyle* appStyle() {
 
 /// Used to initializeResources from .qrc only once.
 static std::once_flag qlementineOnceFlag;
+// Glacier Ref patch (PATCHES.md, 0002): fonts are registered once per process.
+static std::once_flag qlementineFontsOnceFlag;
 
 constexpr auto hardcodedButtonSpacing = 4; // qpushbutton.cpp line 410, qcombobox.cpp line 418/437
 //constexpr auto hardcodedLineEditVMargin = 1; // qlinedit_p.cpp line 68
@@ -115,7 +117,7 @@ struct QlementineStyleImpl {
   explicit QlementineStyleImpl(QlementineStyle& o)
     : owner(o) {
     std::call_once(qlementineOnceFlag, qlementine::resources::initializeResources);
-    installFonts();
+    std::call_once(qlementineFontsOnceFlag, [this]() { installFonts(); });
   }
 
   /// Registers all the theme fonts to Qt's font database.

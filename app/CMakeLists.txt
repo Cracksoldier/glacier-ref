@@ -82,10 +82,14 @@ if(UNIX AND NOT APPLE)
     install(FILES "${PROJECT_SOURCE_DIR}/resources/linux/io.github.cracksoldier.GlacierRef.metainfo.xml"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
     # License texts of the application and everything bundled with it
-    # (AppImage and Flatpak; Windows and macOS packaging copy them too).
+    # (AppImage and Flatpak; Windows and macOS packaging copy the same files).
+    # The fonts' licenses require their full text to go with the fonts.
     install(FILES
         "${PROJECT_SOURCE_DIR}/LICENSE"
         "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
-        "${PROJECT_SOURCE_DIR}/third_party/qlementine/resources/fonts/inter/OFL.txt"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/glacier-ref)
+    install(FILES "${PROJECT_SOURCE_DIR}/third_party/qlementine/resources/fonts/inter/OFL.txt"
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/glacier-ref RENAME Inter-OFL.txt)
+    install(FILES "${PROJECT_SOURCE_DIR}/third_party/qlementine/resources/fonts/roboto-mono/LICENSE-2.0.txt"
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/glacier-ref RENAME RobotoMono-Apache-2.0.txt)
 endif()

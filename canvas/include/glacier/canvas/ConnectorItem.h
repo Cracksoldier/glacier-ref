@@ -38,6 +38,9 @@ public:
     // The drawn segment (clipped at both outlines); null if the outlines overlap.
     QLineF line() const { return m_line; }
 
+    // Measures the label again (the application font changed).
+    void refreshLabel() { relayout(); }
+
     void setConnectorSelected(bool selected);
     bool isConnectorSelected() const { return m_selected; }
 

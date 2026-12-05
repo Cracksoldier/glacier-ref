@@ -24,3 +24,17 @@ start of `polish()`, before the registry lookup, and only when the flags
 actually change. The re-entrant polish completes first, the outer polish
 then sees a valid entry with the filters already installed, and
 `polishMenu()`/`polishComboBoxPopup()` no longer change window flags.
+
+## 0002 — register the bundled fonts once
+
+`patches/0002-register-fonts-once.patch` (applies after 0001)
+
+**Problem (found in Glacier Ref's review):** every `QlementineStyle` adds its
+Inter and Roboto Mono fonts to `QFontDatabase` again. Glacier Ref creates a
+new style each time the user switches to the Glacier dark theme, so every
+switch registered the twelve font files once more (about 4.6 MB and
+duplicate font entries per switch).
+
+**Fix:** `installFonts()` runs under a process-wide `std::once_flag`, like the
+resource initialization next to it. The fonts stay registered for the
+lifetime of the process, which is what every later style instance needs.

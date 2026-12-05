@@ -102,8 +102,9 @@ SOFTWARE.
 - Location: `third_party/qlementine/resources/fonts/inter/`
 - Upstream: https://github.com/rsms/inter
 - Copyright (c) 2016 The Inter Project Authors
-- License: SIL Open Font License 1.1, full text in
-  `third_party/qlementine/resources/fonts/inter/OFL.txt`. The fonts are
+- License: SIL Open Font License 1.1, full text in `Inter-OFL.txt` next to
+  this file in every package (source:
+  `third_party/qlementine/resources/fonts/inter/OFL.txt`). The fonts are
   embedded unmodified; they may be used, bundled and redistributed with
   software, but not sold by themselves.
 
@@ -112,8 +113,9 @@ SOFTWARE.
 - Location: `third_party/qlementine/resources/fonts/roboto-mono/`
 - Upstream: https://github.com/googlefonts/RobotoMono
 - Copyright 2015 The Roboto Mono Project Authors
-- License: Apache License 2.0, full text in
-  `third_party/qlementine/resources/fonts/roboto-mono/LICENSE-2.0.txt`.
+- License: Apache License 2.0, full text in `RobotoMono-Apache-2.0.txt`
+  next to this file in every package (source:
+  `third_party/qlementine/resources/fonts/roboto-mono/LICENSE-2.0.txt`).
   Embedded unmodified.
 
 ## Libraries linked at build time and shipped in binary packages

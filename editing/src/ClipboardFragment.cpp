@@ -5,6 +5,7 @@
 #include <QCborArray>
 #include <QCborMap>
 #include <QCborValue>
+#include <QSet>
 
 #include <cmath>
 
@@ -321,14 +322,22 @@ std::optional<ClipboardFragment> decodeFragment(const QByteArray &data, const Li
             c.id = r.id(m.value(u"id"_s), "id");
             c.from = r.id(m.value(u"from"_s), "from");
             c.to = r.id(m.value(u"to"_s), "to");
-            const qint64 arrows = r.number(m.value(u"arrows"_s), "arrows");
-            if (arrows < 0 || arrows > 2)
+            // Exactly 0, 1 or 2 (None, Forward, Both); nothing else is accepted.
+            const QCborValue arrows = m.value(u"arrows"_s);
+            if (!arrows.isInteger() || arrows.toInteger() < 0 || arrows.toInteger() > 2)
                 r.fail(u"invalid connection arrows"_s);
-            c.arrows = ConnectorArrows(int(arrows));
+            c.arrows = ConnectorArrows(int(arrows.toInteger()));
             c.color = r.color(m.value(u"color"_s), "color") | 0xFF000000u;
             c.label = r.string(m.value(u"label"_s), "label", BoardDocument::MaxConnectorLabelLength);
             fragment.snapshot.connectors.append(c);
         }
+        // Connections refer to two different groups of the same fragment.
+        QSet<Id> groupIds;
+        for (const GroupData &g : std::as_const(fragment.snapshot.groups))
+            groupIds.insert(g.id);
+        for (const ConnectorData &c : std::as_const(fragment.snapshot.connectors))
+            if (!groupIds.contains(c.from) || !groupIds.contains(c.to) || c.from == c.to)
+                r.fail(u"a connection does not link two groups of the fragment"_s);
     }
 
     if (r.failed())

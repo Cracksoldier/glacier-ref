@@ -78,7 +78,7 @@ To update: replace the files from the new release asset, update this table and
 | Upstream | https://github.com/oclero/qlementine |
 | Tag commit | `7825161fce66ac5a49bc0ffe39ab13df5ff8ff4a` |
 | Source | GitHub archive of that commit, SHA-256 `14b42fd77792eba7cc5095942cdd271b8f2b2480017d4d78ee4e0dc59a621a49` |
-| Files | `lib/include`, `lib/src`, `lib/resources` as `include/`, `src/`, `resources/`, plus `LICENSE`, `README.md`, `CHANGELOG.md`; unmodified except one local fix for a use-after-free when menus and combo-box popups are polished ([`PATCHES.md`](../third_party/qlementine/PATCHES.md)). Added: `resources/fonts/inter/OFL.txt` (from rsms/inter at the fonts' build commit `9221beed3`) and `resources/fonts/roboto-mono/LICENSE-2.0.txt` |
+| Files | `lib/include`, `lib/src`, `lib/resources` as `include/`, `src/`, `resources/`, plus `LICENSE`, `README.md`, `CHANGELOG.md`; unmodified except two local fixes: a use-after-free when menus and combo-box popups are polished, and fonts registered again for every style instance ([`PATCHES.md`](../third_party/qlementine/PATCHES.md)). Added: `resources/fonts/inter/OFL.txt` (from rsms/inter at the fonts' build commit `9221beed3`) and `resources/fonts/roboto-mono/LICENSE-2.0.txt` |
 | License | MIT; bundled fonts Inter 4.001 (SIL OFL 1.1) and Roboto Mono 3.000 (Apache 2.0) |
 | Build | Static library `glacier::qlementine` from our own `third_party/qlementine/CMakeLists.txt` (no style plugin, install rules or upstream `-Werror`); needs Qt Core, Widgets, Svg |
 | Use | `QlementineStyle` with the Glacier dark theme (`resources/themes/glacier-dark.json`); it registers Inter as the UI font |
