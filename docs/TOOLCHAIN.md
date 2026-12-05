@@ -49,8 +49,18 @@ back to 6.12.
 | Item | Pin |
 | --- | --- |
 | Runtime / SDK | `org.kde.Platform` / `org.kde.Sdk` 6.11 (Qt 6.11.3), in [`packaging/linux/flatpak`](../packaging/linux/flatpak) |
-| Build container | `ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11@sha256:b0a8a2acb9e420dd0e3e083ff552bea5a817e17e41532f1d2287ff49ef9aae0e` (by digest; Dependabot does not update it) |
+| Build container | `ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11` (by tag, see below) |
 | `flatpak/flatpak-github-actions/flatpak-builder` | v6.8, `79327416609af08178ad73b352877e51450790b3` |
+
+The container is referenced by its `kde-6.11` tag, not a digest. The
+flatpak-builder action always brings the 6.11 SDK up to Flathub's newest build
+of that branch, so a digest never pinned the SDK; it only meant that, once
+Flathub published a newer SDK (2026-11-17), the action had to update the SDK
+inside the container's overlay file system, which fails ("Invalid cross-device
+link"). The image is rebuilt with the current SDK, so the tag avoids that
+update. What is pinned is the runtime branch in the manifest and the action
+by commit. If the error appears again right after a Flathub SDK release,
+re-run the job once the image has been rebuilt.
 
 ### Packaging tools
 

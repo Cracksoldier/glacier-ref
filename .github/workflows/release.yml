@@ -134,7 +134,7 @@ jobs:
     runs-on: ubuntu-24.04
     # The KDE runtime and SDK come preinstalled in the image (pinned by digest).
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11@sha256:b0a8a2acb9e420dd0e3e083ff552bea5a817e17e41532f1d2287ff49ef9aae0e
+      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11 # tag, not digest: see docs/TOOLCHAIN.md
       options: --privileged
     env:
       VERSION: ${{ needs.version.outputs.version }}
