@@ -69,6 +69,9 @@ inline void isolateSettings()
 #define GLACIER_TEST_MAIN_WITH_APP(AppType, TestObject)                                            \
     int main(int argc, char *argv[])                                                               \
     {                                                                                              \
+        /* Unbuffered: if a test crashes, everything up to the crash is in */                     \
+        /* the log (Windows buffers piped output and loses it on a crash). */                     \
+        std::setvbuf(stdout, nullptr, _IONBF, 0);                                                  \
         AppType app(argc, argv);                                                                   \
         if (!glacier::test::applyRequestedLocale())                                                \
             return 2;                                                                              \

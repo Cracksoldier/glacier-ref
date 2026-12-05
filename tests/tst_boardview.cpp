@@ -12,6 +12,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QFontDatabase>
 #include <QMimeData>
 #include <QObject>
 #include <QSignalSpy>
@@ -413,13 +414,13 @@ private slots:
         QVERIFY(label && label->isVisible());
         const QRectF before = label->boundingRect();
         const QFont original = QApplication::font();
-        QFont wide(u"Monospace"_s);
-        wide.setStyleHint(QFont::TypeWriter);
-        wide.setLetterSpacing(QFont::AbsoluteSpacing, 3.0);
-        QApplication::setFont(wide);
-        QVERIFY(label->boundingRect().width() > before.width());
+        // The platform's own fixed-width font: exists everywhere (Consolas,
+        // Menlo, DejaVu Sans Mono, ...) and measures differently.
+        QApplication::setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        QVERIFY2(qAbs(label->boundingRect().width() - before.width()) > 0.5,
+                 "the label was not measured again after the font change");
         QApplication::setFont(original);
-        QCOMPARE(label->boundingRect(), before);
+        QVERIFY(qAbs(label->boundingRect().width() - before.width()) <= 0.5);
 
         // Group mode: connections are not selectable.
         QTest::mouseDClick(vp, Qt::LeftButton, Qt::NoModifier, member.toPoint());
