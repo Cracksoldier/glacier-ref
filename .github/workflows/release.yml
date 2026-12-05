@@ -231,7 +231,8 @@ jobs:
           test ! -e /opt/glacier-ref && test ! -e /usr/bin/glacier-ref
 
   # Arch Linux / CachyOS: built from source against Arch's own Qt with the
-  # PKGBUILD (packaging/arch), which runs the test suite in check().
+  # PKGBUILD (packaging/arch), which runs the test suite in check(); the
+  # install check runs in clean containers (arch-smoke).
   arch:
     name: Arch Linux package (x86_64)
     needs: version
@@ -276,22 +277,6 @@ jobs:
           namcap "dist/glacier-ref-$VERSION-linux-x86_64.pkg.tar.zst" | tee -a namcap.log
           if grep -q ' E: ' namcap.log; then echo "::error::namcap reported errors"; exit 1; fi
 
-      - name: Install, smoke test, remove
-        run: |
-          set -euo pipefail
-          pacman -U --noconfirm "dist/glacier-ref-$VERSION-linux-x86_64.pkg.tar.zst"
-          id=io.github.cracksoldier.GlacierRef
-          for f in /usr/share/applications/$id.desktop /usr/share/mime/packages/$id.xml \
-                   /usr/share/icons/hicolor/scalable/apps/$id.svg /usr/share/licenses/glacier-ref/LICENSE; do
-            test -f "$f" || { echo "::error::missing $f"; exit 1; }
-          done
-          export LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen
-          glacier-ref --check-image-formats
-          glacier-ref --version
-          glacier-ref --platform-info
-          pacman -R --noconfirm glacier-ref
-          test ! -e /usr/bin/glacier-ref
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: glacier-ref-linux-arch
@@ -299,6 +284,59 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+  # The Arch package installed by pacman in clean Arch Linux and CachyOS
+  # containers (no build dependencies): proves the declared depends, that
+  # the binary resolves every library and that Arch's Qt provides all image
+  # formats (spec §4), and a clean removal.
+  arch-smoke:
+    name: Install pkg.tar.zst on ${{ matrix.image }}
+    needs: [version, arch]
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["archlinux:latest", "cachyos/cachyos-v3:latest"]
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: glacier-ref-linux-arch
+          path: dist
+
+      - name: Install
+        run: |
+          pacman -Syu --noconfirm
+          pacman -U --noconfirm "$PWD/dist/glacier-ref-$VERSION-linux-x86_64.pkg.tar.zst"
+          pacman -Qi glacier-ref
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          id=io.github.cracksoldier.GlacierRef
+          for f in /usr/share/applications/$id.desktop /usr/share/mime/packages/$id.xml \
+                   /usr/share/icons/hicolor/scalable/apps/$id.svg /usr/share/licenses/glacier-ref/LICENSE \
+                   /usr/share/licenses/glacier-ref/Inter-OFL.txt /usr/share/licenses/glacier-ref/RobotoMono-Apache-2.0.txt; do
+            test -f "$f" || { echo "::error::missing $f"; exit 1; }
+          done
+          if ldd /usr/bin/glacier-ref | grep 'not found'; then
+            echo "::error::unresolved libraries (missing depends?)"; exit 1
+          fi
+          export LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen
+          glacier-ref --check-image-formats
+          glacier-ref --version
+          glacier-ref --platform-info
+
+      - name: Remove
+        run: |
+          pacman -Rns --noconfirm glacier-ref
+          test ! -e /usr/bin/glacier-ref && test ! -e /usr/share/licenses/glacier-ref
 
   flatpak:
     name: Linux Flatpak (x86_64, KDE 6.11)
@@ -503,7 +541,7 @@ jobs:
   release:
     name: Draft release
     if: github.ref_type == 'tag'
-    needs: [version, linux, native-smoke, arch, flatpak, windows, macos]
+    needs: [version, linux, native-smoke, arch, arch-smoke, flatpak, windows, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write # create the draft release and upload its assets

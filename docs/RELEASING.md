@@ -73,8 +73,11 @@ The downloadable files keep the release version in their names
   Before that, the build script fails if any bundled ELF file has an
   unresolved library (`ldd`), if the rpm lacks automatic requirements, or if
   it would provide or require the bundled Qt.
-- **Arch**: `makepkg` runs the test suite against Arch's Qt, `namcap` errors
-  fail the job, and the package is installed, smoke-tested and removed.
+- **Arch**: `makepkg` runs the test suite against Arch's Qt and `namcap`
+  errors fail the job. The package is then installed by `pacman -U` in clean
+  `archlinux:latest` and `cachyos/cachyos-v3:latest` containers (dependencies
+  resolved from the repositories), checked for unresolved libraries, the
+  license files and every image format, smoke-tested and removed.
 
 Unsupported (glibc older than 2.39): Debian 12, Ubuntu 22.04, openSUSE Leap 15.
 Use the Flatpak there.
