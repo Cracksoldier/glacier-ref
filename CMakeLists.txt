@@ -21,6 +21,8 @@ find_package(Qt6 6.11 REQUIRED COMPONENTS Core Gui Widgets Svg Concurrent)
 qt_standard_project_setup()
 
 add_subdirectory(third_party/miniz)
+add_subdirectory(third_party/qlementine)
+add_subdirectory(third_party/qlementine-icons)
 add_subdirectory(core)
 add_subdirectory(io)
 add_subdirectory(persistence)

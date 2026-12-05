@@ -37,6 +37,85 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+### Qlementine 1.5.2
+
+- Location: `third_party/qlementine/`
+- Upstream: https://github.com/oclero/qlementine
+- License: MIT
+
+```
+MIT License
+
+Copyright (c) 2022 Olivier Cléro
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### qlementine-icons 1.16.1
+
+- Location: `third_party/qlementine-icons/`
+- Upstream: https://github.com/oclero/qlementine-icons
+- License: MIT
+
+```
+MIT License
+
+Copyright (c) 2023 Olivier Cléro
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### Inter 4.001 (font, bundled with Qlementine)
+
+- Location: `third_party/qlementine/resources/fonts/inter/`
+- Upstream: https://github.com/rsms/inter
+- Copyright (c) 2016 The Inter Project Authors
+- License: SIL Open Font License 1.1, full text in
+  `third_party/qlementine/resources/fonts/inter/OFL.txt`. The fonts are
+  embedded unmodified; they may be used, bundled and redistributed with
+  software, but not sold by themselves.
+
+### Roboto Mono 3.000 (font, bundled with Qlementine)
+
+- Location: `third_party/qlementine/resources/fonts/roboto-mono/`
+- Upstream: https://github.com/googlefonts/RobotoMono
+- Copyright 2015 The Roboto Mono Project Authors
+- License: Apache License 2.0, full text in
+  `third_party/qlementine/resources/fonts/roboto-mono/LICENSE-2.0.txt`.
+  Embedded unmodified.
+
 ## Libraries linked at build time and shipped in binary packages
 
 ### Qt 6

@@ -70,6 +70,38 @@ under ASan covers this path. Recheck it when updating miniz.
 To update: replace the files from the new release asset, update this table and
 `THIRD_PARTY_NOTICES.md`, and run the full test suite including `asan`.
 
+### Qlementine
+
+| Field | Value |
+| --- | --- |
+| Version | 1.5.2 |
+| Upstream | https://github.com/oclero/qlementine |
+| Tag commit | `7825161fce66ac5a49bc0ffe39ab13df5ff8ff4a` |
+| Source | GitHub archive of that commit, SHA-256 `14b42fd77792eba7cc5095942cdd271b8f2b2480017d4d78ee4e0dc59a621a49` |
+| Files | `lib/include`, `lib/src`, `lib/resources` as `include/`, `src/`, `resources/`, plus `LICENSE`, `README.md`, `CHANGELOG.md` (unmodified). Added: `resources/fonts/inter/OFL.txt` (from rsms/inter at the fonts' build commit `9221beed3`) and `resources/fonts/roboto-mono/LICENSE-2.0.txt` |
+| License | MIT; bundled fonts Inter 4.001 (SIL OFL 1.1) and Roboto Mono 3.000 (Apache 2.0) |
+| Build | Static library `glacier::qlementine` from our own `third_party/qlementine/CMakeLists.txt` (no style plugin, install rules or upstream `-Werror`); needs Qt Core, Widgets, Svg |
+| Use | `QlementineStyle` with the Glacier dark theme (`resources/themes/glacier-dark.json`); it registers Inter as the UI font |
+
+### qlementine-icons
+
+| Field | Value |
+| --- | --- |
+| Version | 1.16.1 |
+| Upstream | https://github.com/oclero/qlementine-icons |
+| Tag commit | `e7cf96d0c60836b285f117cede9ed8c4113ebfa8` |
+| Source | GitHub archive of that commit, SHA-256 `f6a014c57d802469ebed19a736a88e3ee3a65e0630cbbd0ed92ebeb59db3d32f` |
+| Files | `sources/include`, `sources/src`, `sources/resources` as `include/`, `src/`, `resources/`, plus `LICENSE`, `README.md`, `CHANGELOG.md` (unmodified) |
+| License | MIT |
+| Build | Static library `glacier::qlementine_icons` (all SVGs embedded as Qt resources) from our own `third_party/qlementine-icons/CMakeLists.txt` |
+| Use | Menu and button icons, tinted from the palette by `app/Icons` |
+
+Both are vendored for the same reason as miniz (offline and Flatpak builds).
+Neither uses private Qt APIs or networking. To update: replace the vendored
+directories from the new archive, check the resource names in the wrapper
+`CMakeLists.txt` files against upstream's `.qrc`/CMake, update both tables and
+`THIRD_PARTY_NOTICES.md`, and run the full test suite including `asan`.
+
 ## Build and CI tools
 
 CMake, Ninja, compilers, aqtinstall, and GitHub Actions are listed with their
