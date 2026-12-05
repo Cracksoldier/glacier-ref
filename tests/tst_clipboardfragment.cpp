@@ -30,6 +30,8 @@ ClipboardFragment sampleFragment(BoardDocument &doc)
     const auto ids = doc.addImages({a, b})->itemIds;
     const OpResult grouped = ops::group(doc, ids, u"pair"_s);
     doc.apply(*grouped.change);
+    // A non-default frame, so copy and paste must carry it.
+    doc.apply(*ops::setGroupStyle(doc, {grouped.created.first()}, GroupFrame{true, 0xFFE58A3Au, true}).change);
     doc.apply(*ops::createNote(doc, {50, 300}, u"Größe ✓"_s).change);
 
     ClipboardFragment fragment;

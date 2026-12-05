@@ -179,6 +179,9 @@ QByteArray encodeFragment(const ClipboardFragment &fragment)
             {u"children"_s, children},
             {u"z"_s, g.z},
             {u"locked"_s, g.locked},
+            {u"frame"_s, QCborMap{{u"visible"_s, g.frame.visible},
+                                  {u"color"_s, qint64(g.frame.color)},
+                                  {u"title"_s, g.frame.showTitle}}},
         });
     }
     const QCborMap root{
@@ -289,6 +292,13 @@ std::optional<ClipboardFragment> decodeFragment(const QByteArray &data, const Li
             g.children.append(r.id(child, "children"));
         g.z = r.number(m.value(u"z"_s), "z");
         g.locked = r.boolean(m.value(u"locked"_s), "locked");
+        // Optional: fragments from builds before group frames keep the default.
+        if (m.contains(u"frame"_s)) {
+            const QCborMap f = m.value(u"frame"_s).toMap();
+            g.frame.visible = r.boolean(f.value(u"visible"_s), "frame.visible");
+            g.frame.color = r.color(f.value(u"color"_s), "frame.color") | 0xFF000000u;
+            g.frame.showTitle = r.boolean(f.value(u"title"_s), "frame.title");
+        }
         fragment.snapshot.groups.append(g);
     }
 
